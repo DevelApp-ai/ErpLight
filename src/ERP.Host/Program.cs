@@ -3,9 +3,13 @@ using ERP.Host.Data;
 using ERP.Host.Models.Auth;
 using ERP.Host.Services;
 using ERP.Host.Services.Auth;
+using ERP.Host.Services.Identity;
+using ERP.Host.Services.OpenBao;
+using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +19,31 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Identity options (TDS v2.0 §4.2, milestone M3): Zitadel for login when
+// Zitadel:Authority is set (unmodified upstream image in K8s, org decision #70);
+// OpenBao for secrets when OpenBao:Enabled is set (fail-fast when enabled).
+var zitadelOptions = builder.Configuration.GetSection(ZitadelOptions.SectionName).Get<ZitadelOptions>() ?? new ZitadelOptions();
+var openBaoOptions = builder.Configuration.GetSection(OpenBaoOptions.SectionName).Get<OpenBaoOptions>() ?? new OpenBaoOptions();
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddHealthChecks()
     .AddCheck<PluginSystemHealthCheck>("plugin_system_readiness", tags: new[] { "ready" });
+
+// Identity/secrets readiness checks (TDS v2.0 §4.2, milestone M3), registered only
+// when the respective backend is configured.
+if (zitadelOptions.IsConfigured)
+{
+    builder.Services.AddSingleton(zitadelOptions);
+    builder.Services.AddHttpClient<ZitadelHealthCheck>();
+    builder.Services.AddHealthChecks().AddCheck<ZitadelHealthCheck>("zitadel", tags: new[] { "ready" });
+}
+if (openBaoOptions.Enabled)
+{
+    builder.Services.AddHttpClient<OpenBaoHealthCheck>();
+    builder.Services.AddHealthChecks().AddCheck<OpenBaoHealthCheck>("openbao", tags: new[] { "ready" });
+}
 
 // Register core services
 builder.Services.AddSingleton<PluginManager>();
@@ -41,17 +65,14 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
-// Configure JWT settings
+// Configure JWT settings (local development scheme)
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
 
-// Add JWT authentication
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
-})
-.AddJwtBearer(options =>
+// Add authentication: the local JWT scheme is always registered; the ZitadelJwt
+// scheme plus the urn:zitadel:iam:org:project:roles claims transformation are
+// registered when Zitadel is configured. Default scheme: ZitadelJwt when
+// configured, LocalJwt otherwise.
+builder.Services.AddErpLightAuthentication(builder.Configuration, options =>
 {
     var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
     options.TokenValidationParameters = new TokenValidationParameters
@@ -83,10 +104,29 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<JwtAuthService>();
 builder.Services.AddScoped<IAuthService>(sp => sp.GetRequiredService<AuthService>());
 
+// OpenBao secrets (TDS v2.0 §4.2, milestone M3): when enabled, log in with the
+// workload's Kubernetes service-account token and fill the {placeholders} in the
+// connection-string template from the erplight/host/db secret. Fail-fast: a
+// partially resolved secret must never reach the database layer.
+string? openBaoConnectionString = null;
+if (openBaoOptions.Enabled)
+{
+    builder.Services.AddSingleton(openBaoOptions);
+    builder.Services.AddHttpClient<IOpenBaoClient, OpenBaoClient>();
+
+    using var bootstrapHttp = new HttpClient();
+    IOpenBaoClient bootstrapClient = new OpenBaoClient(bootstrapHttp, openBaoOptions, NullLogger<OpenBaoClient>.Instance);
+    var template = builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? "Server=(localdb)\\SQLEXPRESS;Database=ERPLight;Trusted_Connection=True;MultipleActiveResultSets=true";
+    var dbSecret = await bootstrapClient.ReadKvSecretAsync($"{openBaoOptions.PathPrefix}/host/db");
+    openBaoConnectionString = OpenBaoSecrets.FillPlaceholders(template, dbSecret);
+}
+
 // Add DbContext for Identity
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
-    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
+    var connectionString = openBaoConnectionString
+        ?? builder.Configuration.GetConnectionString("DefaultConnection")
         ?? "Server=(localdb)\\SQLEXPRESS;Database=ERPLight;Trusted_Connection=True;MultipleActiveResultSets=true";
     options.UseSqlServer(connectionString);
 });
