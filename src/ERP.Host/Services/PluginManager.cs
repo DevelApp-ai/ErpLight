@@ -1,6 +1,7 @@
 using ERP.SharedKernel.Contracts;
 using DevelApp.RuntimePluggableClassFactory;
 using DevelApp.RuntimePluggableClassFactory.FilePlugin;
+using DevelApp.RuntimePluggableClassFactory.Security;
 using DevelApp.Utility.Model;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace ERP.Host.Services;
 
 /// <summary>
-/// Manages the lifecycle of plugin modules using the DevelApp.RuntimePluggableClassFactory 2.0.1 NuGet package.
+/// Manages the lifecycle of plugin modules using the DevelApp.RuntimePluggableClassFactory 2.1.22 NuGet package.
 /// Demonstrates enterprise-grade plugin discovery and loading capabilities for modular ERP systems.
 /// 
 /// This implementation showcases the following RuntimePluggableClassFactory features:
@@ -66,24 +67,28 @@ public class PluginManager
         {
             // Step 1: Initialize the RuntimePluggableClassFactory with the plugins directory
             var absolutePath = Path.GetFullPath(pluginsDirectory);
-            _logger.LogInformation("🔍 Initializing RuntimePluggableClassFactory 2.0.1 with directory: {AbsolutePath}", absolutePath);
-            
+            _logger.LogInformation("🔍 Initializing RuntimePluggableClassFactory 2.1.22 with directory: {AbsolutePath}", absolutePath);
+
             var pluginPathUri = new Uri(absolutePath);
             _logger.LogDebug("Plugin discovery URI: {PluginPath}", pluginPathUri);
-            
-            // Step 2: Create FilePluginLoader for directory-based plugin discovery
-            var fileLoader = new FilePluginLoader<IPluginModule>(pluginPathUri);
+
+            // Step 2: Create FilePluginLoader for directory-based plugin discovery.
+            // 2.1.22 wires the security validator: the plugins directory is a trusted path,
+            // assemblies are validated metadata-only (PEReader) before loading, so validated
+            // plugins stay unloadable (RPCF issue #51 fix).
+            var securitySettings = new PluginSecuritySettings();
+            securitySettings.AddTrustedPath(absolutePath);
+            var securityValidator = new DefaultPluginSecurityValidator(securitySettings);
+            var fileLoader = new FilePluginLoader<IPluginModule>(pluginPathUri, securityValidator);
             _pluginFactory = new PluginClassFactory<IPluginModule>(fileLoader);
             
             // Step 3: Subscribe to RuntimePluggableClassFactory events for monitoring
             _pluginFactory.PluginInstantiationFailed += OnPluginInstantiationFailed;
             _logger.LogDebug("✅ Event handlers registered for plugin monitoring");
 
-            // Step 4: Refresh plugins to discover available assemblies
+            // Step 4: Discover available plugins with rich metadata (RPCF 2.1.22: GetPossiblePlugins
+            // lists without storing; only allowlisted plugins are loaded by RefreshPluginsAsync)
             _logger.LogInformation("🔄 Scanning for plugin assemblies implementing IPluginModule...");
-            await _pluginFactory.RefreshPluginsAsync();
-            
-            // Step 5: Get discovered plugins with rich metadata
             var availablePlugins = await _pluginFactory.GetPossiblePlugins();
             var filteredPlugins = ApplyPluginSecurityPolicies(availablePlugins);
 
@@ -104,7 +109,18 @@ public class PluginManager
                 return;
             }
 
-            // Step 6: Load each plugin using the factory
+            // Step 5: Allowlist the accepted plugins in the factory itself (RPCF 2.1.22
+            // security allowlist: PluginClassFactory.AllowPlugin gates what RefreshPluginsAsync loads)
+            foreach (var pluginInfo in filteredPlugins)
+            {
+                _pluginFactory.AllowPlugin(pluginInfo.moduleName, pluginInfo.pluginName, pluginInfo.version);
+            }
+
+            // Step 6: Refresh to load the allowlisted plugins into the factory store
+            var refreshResult = await _pluginFactory.RefreshPluginsAsync();
+            _logger.LogInformation("🔄 RefreshPluginsAsync: Success={Success}, loaded {Count} plugin class(es)", refreshResult.Success, refreshResult.Count);
+
+            // Step 7: Instantiate each plugin using the factory
             foreach (var pluginInfo in filteredPlugins)
             {
                 try
@@ -133,7 +149,7 @@ public class PluginManager
         }
     }
 
-    private List<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string Description, Type Type)> ApplyPluginSecurityPolicies(IEnumerable<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string Description, Type Type)> discoveredPlugins)
+    private List<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string? Description, Type Type)> ApplyPluginSecurityPolicies(IEnumerable<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string? Description, Type Type)> discoveredPlugins)
     {
         var pluginSettings = _configuration.GetSection("PluginSettings");
         var supportedVersions = pluginSettings.GetSection("SupportedPluginVersions").Get<string[]>() ?? Array.Empty<string>();
@@ -141,7 +157,7 @@ public class PluginManager
         var enforceAllowList = pluginSettings.GetValue<bool>("EnforceAllowList");
         var requireDescription = pluginSettings.GetSection("RuntimePluggableClassFactory:PluginValidation").GetValue<bool>("RequireDescription");
 
-        var acceptedPlugins = new List<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string Description, Type Type)>();
+        var acceptedPlugins = new List<(NamespaceString moduleName, IdentifierString pluginName, SemanticVersionNumber version, string? Description, Type Type)>();
 
         foreach (var plugin in discoveredPlugins)
         {
