@@ -1,0 +1,113 @@
+using ERP.Host.Data;
+using ERP.SharedKernel.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace ERP.Host.Services.Persistence;
+
+/// <summary>
+/// Startup database migration service (TDS v2.0 §4.3, milestone M4).
+/// PostgreSQL is the org-standard database (PluginJobRunner #29). Each plugin
+/// that implements <see cref="IDataModule"/> owns one schema; migrations run
+/// inside a transaction guarded by a PostgreSQL transaction-level advisory
+/// lock so concurrent host replicas cannot apply the same migration twice.
+/// Contexts without migrations fall back to EnsureCreated. Any failure is
+/// fail-fast: the host must not start against a half-migrated database.
+/// </summary>
+public class PersistenceMigrationService
+{
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<PersistenceMigrationService> _logger;
+
+    public PersistenceMigrationService(
+        IServiceProvider serviceProvider,
+        ILogger<PersistenceMigrationService> logger)
+    {
+        _serviceProvider = serviceProvider;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Migrates the host's own <see cref="ApplicationDbContext"/> and the
+    /// DbContext of every loaded plugin that implements <see cref="IDataModule"/>.
+    /// </summary>
+    public async Task MigrateAllAsync(IReadOnlyList<IPluginModule> plugins, CancellationToken cancellationToken = default)
+    {
+        var hostContext = _serviceProvider.GetRequiredService<ApplicationDbContext>();
+        _logger.LogInformation("Persistence: migrating host ApplicationDbContext");
+        await MigrateAsync(hostContext, cancellationToken);
+
+        foreach (var plugin in plugins.Where(p => p is IDataModule))
+        {
+            var dataModule = (IDataModule)plugin;
+            var context = (DbContext)_serviceProvider.GetRequiredService(dataModule.DbContextType);
+            _logger.LogInformation("Persistence: plugin {ModuleId} provides data module (schema '{Schema}')",
+                plugin.ModuleId, dataModule.Schema);
+            await MigrateAsync(context, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Migrates a single context. Relational providers with a migrations
+    /// assembly use <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync"/>
+    /// under a transaction-level advisory lock; everything else uses
+    /// <see cref="DatabaseFacade.EnsureCreatedAsync"/>.
+    /// </summary>
+    public async Task MigrateAsync(DbContext context, CancellationToken cancellationToken = default)
+    {
+        var database = context.Database;
+        if (!database.IsRelational() || !HasMigrations(context))
+        {
+            _logger.LogInformation("Persistence: {Context} has no migrations, using EnsureCreated",
+                context.GetType().Name);
+            await database.EnsureCreatedAsync(cancellationToken);
+            return;
+        }
+
+        var lockName = GetLockName(context);
+        _logger.LogInformation("Persistence: acquiring advisory lock '{LockName}' for {Context}",
+            lockName, context.GetType().Name);
+
+        var strategy = database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await database.BeginTransactionAsync(cancellationToken);
+            await database.GetDbConnection().OpenAsync(cancellationToken);
+            await using (var command = database.GetDbConnection().CreateCommand())
+            {
+                command.CommandText = $"SELECT pg_advisory_xact_lock(hashtext('{lockName}'))";
+                command.Transaction = transaction.GetDbTransaction();
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await database.MigrateAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        _logger.LogInformation("Persistence: {Context} migrated", context.GetType().Name);
+    }
+
+    /// <summary>
+    /// Deterministic advisory-lock name for a context type, stable across
+    /// replicas so they serialize on the same lock.
+    /// </summary>
+    public static string GetLockName(DbContext context)
+        => $"erplight-migrations:{context.GetType().FullName}";
+
+    /// <summary>
+    /// True when the context uses a relational provider and its assembly
+    /// (or the configured migrations assembly) contains EF Core migrations.
+    /// </summary>
+    public static bool HasMigrations(DbContext context)
+    {
+        if (!context.Database.IsRelational())
+        {
+            return false;
+        }
+
+        var migrationsAssembly = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsAssembly>();
+        return migrationsAssembly.Migrations.Count > 0;
+    }
+}

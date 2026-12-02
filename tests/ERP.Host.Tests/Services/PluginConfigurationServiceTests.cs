@@ -182,7 +182,7 @@ public class PluginConfigurationServiceTests : IDisposable
         // Assert
         Assert.NotNull(config);
         Assert.Null(config.ConnectionString);
-        Assert.Equal("SqlServer", config.Provider);
+        Assert.Equal("PostgreSQL", config.Provider);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class PluginConfigurationServiceTests : IDisposable
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["PluginSettings:TestPlugin:Database:ConnectionString"] = "Server=localhost;Database=TestDB",
-                ["PluginSettings:TestPlugin:Database:Provider"] = "SqlServer",
+                ["PluginSettings:TestPlugin:Database:Provider"] = "PostgreSQL",
                 ["PluginSettings:TestPlugin:Database:EnableMigrations"] = "true",
                 ["PluginSettings:TestPlugin:Database:MaxRetryCount"] = "5",
                 ["PluginSettings:TestPlugin:Database:RetryDelayMs"] = "2000",
@@ -208,7 +208,7 @@ public class PluginConfigurationServiceTests : IDisposable
         // Assert
         Assert.NotNull(config);
         Assert.Equal("Server=localhost;Database=TestDB", config.ConnectionString);
-        Assert.Equal("SqlServer", config.Provider);
+        Assert.Equal("PostgreSQL", config.Provider);
         Assert.True(config.EnableMigrations);
         Assert.Equal(5, config.MaxRetryCount);
         Assert.Equal(2000, config.RetryDelayMs);
