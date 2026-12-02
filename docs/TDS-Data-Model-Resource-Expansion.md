@@ -94,9 +94,9 @@ multi-tenancy; exactly-once event delivery.
 
 ### 2.6 ErpLight-Website (internal) — marketing site
 
-- README says "Website on erplight.eu"; one workflow `.github/workflows/static.yml`
-  (static Pages deploy). Lars's plan: general site on **erplight.org**, with a sitemap
-  referencing the doc site. The `.eu`/`.org` discrepancy is an open decision (§10).
+- One workflow `.github/workflows/static.yml` (static Pages deploy). General site on
+  **erplight.org** with a sitemap referencing the doc site; domain decided as
+  erplight.org (Lars, 2026-12-02) and the repo README aligned (§10).
 
 ### 2.7 Org baseline for identity & secrets (CloudSphereAcademy, private)
 
@@ -391,7 +391,7 @@ figures for data models.htm` (internal model repo).
 - **M5** ErpLight-Plugin repo split: move the 4 plugins, SharedKernel package, packaging
   pipeline, host consumes packages.
 - **M6** Web & docs: ErpLight-Docs repo + Pages + CNAME, `docs-notify.yml` dispatch in
-  both repos, sitemap on erplight.org; resolve erplight.eu vs .org.
+  both repos, sitemap on erplight.org; domain fixed as erplight.org (decided 2026-12-02).
 - **M7** DMR wave 1 (Party, Products, Orders entities) + JSON Schema generation per plugin.
 - **M8** DMR wave 2 (Inventory/Shipping, Finance, HR, Projects) + outbox event bus.
 - **M9** Plugin API surface: `IEndpointContributor` + per-plugin OpenAPI + auth policies.
@@ -427,8 +427,9 @@ figures for data models.htm` (internal model repo).
 - **License**: raw DMR content stays in the internal repo only; public repos and docs
   carry original code and name-only references. Conservative reading of the Wiley
   Limited Use License (no redistribution, no redistributed derivatives).
-- **erplight.eu vs erplight.org**: ErpLight-Website's README says erplight.eu, the plan
-  says erplight.org — pick one and align DNS/CNAME/Pages custom domains.
+- **Domain decided: erplight.org** (Lars, 2026-12-02). The marketing site is
+  erplight.org, the docs site docs.erplight.org; ErpLight-Website's README updated from
+  erplight.eu, and DNS/CNAME/Pages custom domains must be aligned to erplight.org.
 - **Zitadel AGPL** (decision #70): unmodified upstream image only — fine for paid resale,
   but no forks/patches; upgrades via upstream releases.
 - **Cross-repo docs trigger** needs a PAT secret (`DOCS_DISPATCH_PAT`); rotation runbook
