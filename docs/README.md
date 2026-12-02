@@ -6,6 +6,7 @@ This folder contains the technical documentation for the ErpLight modular ERP sy
 
 The complete Technical Design Specification for the modular ERP system with .NET 8 plugin architecture can be found in:
 - [A Modular ERP System with a.NET 9 Plugin Architecture.docx](./A%20Modular%20ERP%20System%20with%20a.NET%209%20Plugin%20Architecture.docx)
+- [ErpLight Expansion TDS — Data Model Resource models, PluginJobRunner timed execution and Kubernetes](./TDS-Data-Model-Resource-Expansion.md) (2026-12-02): the plan to move ErpLight from an RPCF demonstration to a working ERP on the licensed Data Model Resource Book Vol. 1 models, with plugin APIs, an ESB-lite integration layer, PluginJobRunner (decision #89) for timed jobs and first-class Kubernetes support.
 
 ## Production Readiness Tracker
 
