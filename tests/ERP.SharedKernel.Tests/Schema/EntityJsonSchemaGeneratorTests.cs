@@ -21,59 +21,90 @@ public class EntityJsonSchemaGeneratorTests
         return EntityJsonSchemaGenerator.Generate(Module, context.Model);
     }
 
+    private static JsonObject Parse()
+        => (JsonObject)JsonNode.Parse(GenerateSchema())!;
+
+    /// <summary>
+    /// Resolves a path of object keys under the given node; every hop must be
+    /// an object (this is what the generator emits).
+    /// </summary>
+    private static JsonNode At(JsonNode node, params string[] path)
+    {
+        var current = node;
+        foreach (var segment in path)
+        {
+            current = ((JsonObject)current)[segment]!;
+        }
+
+        return current;
+    }
+
     [Fact]
     public void Generate_ProducesDraft202012DocumentWithModuleMetadata()
     {
-        var schema = JsonNode.Parse(GenerateSchema())!;
+        var schema = Parse();
 
         Assert.Equal("https://json-schema.org/draft/2020-12/schema",
-            schema["$schema"]!.GetValue<string>());
+            At(schema, "$schema").GetValue<string>());
         Assert.Equal("https://docs.erplight.org/schemas/test.json",
-            schema["$id"]!.GetValue<string>());
-        Assert.Equal("test module schema", schema["title"]!.GetValue<string>());
-        Assert.Equal("object", schema["type"]!.GetValue<string>());
+            At(schema, "$id").GetValue<string>());
+        Assert.Equal("test module schema", At(schema, "title").GetValue<string>());
+        Assert.Equal("object", At(schema, "type").GetValue<string>());
     }
 
     [Fact]
     public void Generate_DefinesEveryEntityTypeAndItsEntitySet()
     {
-        var schema = JsonNode.Parse(GenerateSchema())!;
+        var schema = Parse();
 
         var definitions = (JsonObject)schema["$defs"]!;
-        Assert.True(definitions.ContainsKey("SampleCustomer"));
-        Assert.True(definitions.ContainsKey("SampleCategory"));
+        Assert.NotNull(definitions["SampleCustomer"]);
+        Assert.NotNull(definitions["SampleCategory"]);
 
         var properties = (JsonObject)schema["properties"]!;
-        Assert.Contains("sampleCustomers", (IDictionary<string, JsonNode?>)properties);
+        Assert.NotNull(properties["sampleCustomers"]);
+        Assert.NotNull(properties["sampleCategories"]);
+
         Assert.Equal("#/$defs/SampleCustomer",
-            schema["properties"]!["sampleCustomers"]!["items"]!["$ref"]!.GetValue<string>());
+            At(schema, "properties", "sampleCustomers", "items", "$ref").GetValue<string>());
         Assert.Equal("#/$defs/SampleCategory",
-            schema["properties"]!["sampleCategories"]!["items"]!["$ref"]!.GetValue<string>());
+            At(schema, "properties", "sampleCategories", "items", "$ref").GetValue<string>());
     }
 
     [Fact]
     public void Generate_MapsClrTypesToJsonTypesAndConstraints()
     {
-        var schema = JsonNode.Parse(GenerateSchema())!;
-        var customer = schema["$defs"]!["SampleCustomer"]!["properties"]!;
+        var schema = Parse();
 
-        Assert.Equal("string", customer["Id"]!["type"]!.GetValue<string>());
-        Assert.Equal("uuid", customer["Id"]!["format"]!.GetValue<string>());
+        Assert.Equal("string",
+            At(schema, "$defs", "SampleCustomer", "properties", "Id", "type").GetValue<string>());
+        Assert.Equal("uuid",
+            At(schema, "$defs", "SampleCustomer", "properties", "Id", "format").GetValue<string>());
 
-        Assert.Equal("string", customer["Name"]!["type"]!.GetValue<string>());
-        Assert.Equal(120, customer["Name"]!["maxLength"]!.GetValue<int>());
+        Assert.Equal("string",
+            At(schema, "$defs", "SampleCustomer", "properties", "Name", "type").GetValue<string>());
+        Assert.Equal(120,
+            At(schema, "$defs", "SampleCustomer", "properties", "Name", "maxLength").GetValue<int>());
 
-        Assert.Equal("string", customer["Email"]!["type"]!.GetValue<string>());
-        Assert.Equal(200, customer["Email"]!["maxLength"]!.GetValue<int>());
+        Assert.Equal("string",
+            At(schema, "$defs", "SampleCustomer", "properties", "Email", "type").GetValue<string>());
+        Assert.Equal(200,
+            At(schema, "$defs", "SampleCustomer", "properties", "Email", "maxLength").GetValue<int>());
 
-        Assert.Equal("integer", customer["Quantity"]!["type"]!.GetValue<string>());
-        Assert.Equal("number", customer["Balance"]!["type"]!.GetValue<string>());
-        Assert.Equal("boolean", customer["Active"]!["type"]!.GetValue<string>());
-        Assert.Equal("string", customer["CreatedAt"]!["type"]!.GetValue<string>());
-        Assert.Equal("date-time", customer["CreatedAt"]!["format"]!.GetValue<string>());
+        Assert.Equal("integer",
+            At(schema, "$defs", "SampleCustomer", "properties", "Quantity", "type").GetValue<string>());
+        Assert.Equal("number",
+            At(schema, "$defs", "SampleCustomer", "properties", "Balance", "type").GetValue<string>());
+        Assert.Equal("boolean",
+            At(schema, "$defs", "SampleCustomer", "properties", "Active", "type").GetValue<string>());
+        Assert.Equal("string",
+            At(schema, "$defs", "SampleCustomer", "properties", "CreatedAt", "type").GetValue<string>());
+        Assert.Equal("date-time",
+            At(schema, "$defs", "SampleCustomer", "properties", "CreatedAt", "format").GetValue<string>());
 
-        Assert.Equal("string", customer["Status"]!["type"]!.GetValue<string>());
-        var enumValues = ((JsonArray)customer["Status"]!["enum"]!)
+        Assert.Equal("string",
+            At(schema, "$defs", "SampleCustomer", "properties", "Status", "type").GetValue<string>());
+        var enumValues = ((JsonArray)At(schema, "$defs", "SampleCustomer", "properties", "Status", "enum"))
             .Select(node => node!.GetValue<string>())
             .ToArray();
         Assert.Equal(new[] { "Open", "Shipped", "Closed" }, enumValues);
@@ -82,9 +113,9 @@ public class EntityJsonSchemaGeneratorTests
     [Fact]
     public void Generate_MarksNotNullColumnsRequired_OmitsKeysAndNullableColumns()
     {
-        var schema = JsonNode.Parse(GenerateSchema())!;
+        var schema = Parse();
 
-        var required = ((JsonArray)schema["$defs"]!["SampleCustomer"]!["required"]!)
+        var required = ((JsonArray)At(schema, "$defs", "SampleCustomer", "required"))
             .Select(node => node!.GetValue<string>())
             .ToArray();
 
@@ -105,10 +136,10 @@ public class EntityJsonSchemaGeneratorTests
     [Fact]
     public void Generate_AnnotatesForeignKeyColumns()
     {
-        var schema = JsonNode.Parse(GenerateSchema())!;
+        var schema = Parse();
 
         Assert.Equal("Foreign key to SampleCategory.",
-            schema["$defs"]!["SampleCustomer"]!["properties"]!["CategoryId"]!["description"]!
+            At(schema, "$defs", "SampleCustomer", "properties", "CategoryId", "description")
                 .GetValue<string>());
     }
 
