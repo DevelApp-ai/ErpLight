@@ -2,7 +2,6 @@
 @using ERP.SharedKernel.Events
 @using ERP.SharedKernel.Contracts
 @using ERP.Host.Services
-@using ERP.Plugin.Products.Events
 @using ERP.Plugin.Orders.Events
 @inject PluginManager PluginManager
 @inject IEventPublisher EventPublisher
@@ -46,10 +45,6 @@
                 <h5>Event Publishing Demo</h5>
             </div>
             <div class="card-body">
-                <button class="btn btn-secondary mb-2" @onclick="PublishProductCatalogCreatedEvent">
-                    Publish Product Catalog Created Event
-                </button>
-                <br />
                 <button class="btn btn-dark mb-2" @onclick="PublishOrderCreatedEvent">
                     Publish Order Created Event
                 </button>
@@ -100,24 +95,6 @@
 
 @code {
     private string lastEventMessage = string.Empty;
-
-    private async Task PublishProductCatalogCreatedEvent()
-    {
-        var productEvent = new ProductCatalogCreatedEvent(
-            productId: Guid.NewGuid(),
-            productName: "Gaming Laptop",
-            productCode: $"GAM-{DateTime.Now:yyyyMMdd}-001",
-            brand: "TechBrand",
-            category: "Gaming",
-            price: 1899.99m,
-            description: "High-performance gaming laptop with RGB keyboard"
-        );
-
-        await EventPublisher.PublishAsync(productEvent);
-        lastEventMessage = $"Published ProductCatalogCreatedEvent: {productEvent.ProductName} (Brand: {productEvent.Brand}) - ${productEvent.Price}";
-        Logger.LogInformation("Published product catalog created event: {ProductName}", productEvent.ProductName);
-        StateHasChanged();
-    }
 
     private async Task PublishOrderCreatedEvent()
     {
