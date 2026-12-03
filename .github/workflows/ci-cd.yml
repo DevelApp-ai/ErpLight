@@ -60,7 +60,6 @@ jobs:
         
     - name: Build plugins for runtime loading demo
       run: |
-        dotnet build src/plugins/Finance/ERP.Plugin.Finance/ERP.Plugin.Finance.csproj --configuration Release --output src/ERP.Host/plugins
         dotnet build src/plugins/Inventory/ERP.Plugin.Inventory/ERP.Plugin.Inventory.csproj --configuration Release --output src/ERP.Host/plugins  
         dotnet build src/plugins/Products/ERP.Plugin.Products/ERP.Plugin.Products.csproj --configuration Release --output src/ERP.Host/plugins
         dotnet build src/plugins/Orders/ERP.Plugin.Orders/ERP.Plugin.Orders.csproj --configuration Release --output src/ERP.Host/plugins
@@ -106,7 +105,6 @@ jobs:
     - name: Create NuGet packages
       run: |
         dotnet pack src/ERP.SharedKernel/ERP.SharedKernel.csproj --configuration Release --output ./packages
-        dotnet pack src/plugins/Finance/ERP.Plugin.Finance/ERP.Plugin.Finance.csproj --configuration Release --output ./packages
         dotnet pack src/plugins/Inventory/ERP.Plugin.Inventory/ERP.Plugin.Inventory.csproj --configuration Release --output ./packages
         dotnet pack src/plugins/Products/ERP.Plugin.Products/ERP.Plugin.Products.csproj --configuration Release --output ./packages
         dotnet pack src/plugins/Orders/ERP.Plugin.Orders/ERP.Plugin.Orders.csproj --configuration Release --output ./packages

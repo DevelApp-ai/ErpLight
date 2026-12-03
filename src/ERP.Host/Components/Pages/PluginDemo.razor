@@ -2,7 +2,6 @@
 @using ERP.SharedKernel.Events
 @using ERP.SharedKernel.Contracts
 @using ERP.Host.Services
-@using ERP.Plugin.Finance.Events
 @using ERP.Plugin.Inventory.Events
 @using ERP.Plugin.Products.Events
 @using ERP.Plugin.Orders.Events
@@ -48,14 +47,6 @@
                 <h5>Event Publishing Demo</h5>
             </div>
             <div class="card-body">
-                <button class="btn btn-primary mb-2" @onclick="PublishInvoiceCreatedEvent">
-                    Publish Invoice Created Event
-                </button>
-                <br />
-                <button class="btn btn-success mb-2" @onclick="PublishPaymentReceivedEvent">
-                    Publish Payment Received Event
-                </button>
-                <br />
                 <button class="btn btn-info mb-2" @onclick="PublishProductAddedEvent">
                     Publish Product Added Event
                 </button>
@@ -118,38 +109,6 @@
 
 @code {
     private string lastEventMessage = string.Empty;
-
-    private async Task PublishInvoiceCreatedEvent()
-    {
-        var invoiceEvent = new InvoiceCreatedEvent(
-            invoiceId: Guid.NewGuid(),
-            invoiceNumber: $"INV-{DateTime.Now:yyyyMMdd}-001",
-            amount: 1250.00m,
-            customerId: "CUST-001",
-            dueDate: DateTime.Today.AddDays(30)
-        );
-
-        await EventPublisher.PublishAsync(invoiceEvent);
-        lastEventMessage = $"Published InvoiceCreatedEvent: {invoiceEvent.InvoiceNumber} for ${invoiceEvent.Amount}";
-        Logger.LogInformation("Published invoice created event: {InvoiceNumber}", invoiceEvent.InvoiceNumber);
-        StateHasChanged();
-    }
-
-    private async Task PublishPaymentReceivedEvent()
-    {
-        var paymentEvent = new PaymentReceivedEvent(
-            paymentId: Guid.NewGuid(),
-            invoiceId: Guid.NewGuid(),
-            amount: 750.00m,
-            paymentDate: DateTime.Now,
-            paymentMethod: "Credit Card"
-        );
-
-        await EventPublisher.PublishAsync(paymentEvent);
-        lastEventMessage = $"Published PaymentReceivedEvent: ${paymentEvent.Amount} via {paymentEvent.PaymentMethod}";
-        Logger.LogInformation("Published payment received event: ${Amount}", paymentEvent.Amount);
-        StateHasChanged();
-    }
 
     private async Task PublishProductAddedEvent()
     {
