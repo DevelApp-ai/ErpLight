@@ -60,8 +60,6 @@ jobs:
         
     - name: Build plugins for runtime loading demo
       run: |
-        dotnet build src/plugins/Products/ERP.Plugin.Products/ERP.Plugin.Products.csproj --configuration Release --output src/ERP.Host/plugins
-        dotnet build src/plugins/Orders/ERP.Plugin.Orders/ERP.Plugin.Orders.csproj --configuration Release --output src/ERP.Host/plugins
         dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release
         
     - name: Test plugin loading with NuGet demo
@@ -104,8 +102,6 @@ jobs:
     - name: Create NuGet packages
       run: |
         dotnet pack src/ERP.SharedKernel/ERP.SharedKernel.csproj --configuration Release --output ./packages
-        dotnet pack src/plugins/Products/ERP.Plugin.Products/ERP.Plugin.Products.csproj --configuration Release --output ./packages
-        dotnet pack src/plugins/Orders/ERP.Plugin.Orders/ERP.Plugin.Orders.csproj --configuration Release --output ./packages
         
     - name: Upload NuGet packages
       uses: actions/upload-artifact@v6
