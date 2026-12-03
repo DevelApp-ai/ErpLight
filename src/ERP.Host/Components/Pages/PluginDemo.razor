@@ -2,7 +2,6 @@
 @using ERP.SharedKernel.Events
 @using ERP.SharedKernel.Contracts
 @using ERP.Host.Services
-@using ERP.Plugin.Inventory.Events
 @using ERP.Plugin.Products.Events
 @using ERP.Plugin.Orders.Events
 @inject PluginManager PluginManager
@@ -47,14 +46,6 @@
                 <h5>Event Publishing Demo</h5>
             </div>
             <div class="card-body">
-                <button class="btn btn-info mb-2" @onclick="PublishProductAddedEvent">
-                    Publish Product Added Event
-                </button>
-                <br />
-                <button class="btn btn-warning mb-2" @onclick="PublishLowStockAlertEvent">
-                    Publish Low Stock Alert Event
-                </button>
-                <br />
                 <button class="btn btn-secondary mb-2" @onclick="PublishProductCatalogCreatedEvent">
                     Publish Product Catalog Created Event
                 </button>
@@ -109,39 +100,6 @@
 
 @code {
     private string lastEventMessage = string.Empty;
-
-    private async Task PublishProductAddedEvent()
-    {
-        var productEvent = new ProductAddedEvent(
-            productId: Guid.NewGuid(),
-            productName: "Premium Laptop",
-            productCode: $"PROD-{DateTime.Now:yyyyMMdd}-001",
-            quantity: 25,
-            unitPrice: 1299.99m,
-            category: "Electronics"
-        );
-
-        await EventPublisher.PublishAsync(productEvent);
-        lastEventMessage = $"Published ProductAddedEvent: {productEvent.ProductName} (Code: {productEvent.ProductCode}) - Qty: {productEvent.Quantity}";
-        Logger.LogInformation("Published product added event: {ProductName}", productEvent.ProductName);
-        StateHasChanged();
-    }
-
-    private async Task PublishLowStockAlertEvent()
-    {
-        var alertEvent = new LowStockAlertEvent(
-            productId: Guid.NewGuid(),
-            productName: "Wireless Mouse",
-            productCode: "PROD-MOUSE-001",
-            currentQuantity: 3,
-            thresholdLevel: 10
-        );
-
-        await EventPublisher.PublishAsync(alertEvent);
-        lastEventMessage = $"Published LowStockAlertEvent: {alertEvent.ProductName} - Only {alertEvent.CurrentQuantity} left (Threshold: {alertEvent.ThresholdLevel})";
-        Logger.LogInformation("Published low stock alert event: {ProductName}", alertEvent.ProductName);
-        StateHasChanged();
-    }
 
     private async Task PublishProductCatalogCreatedEvent()
     {
