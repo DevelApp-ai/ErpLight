@@ -5,6 +5,7 @@ using ERP.Host.Services;
 using ERP.Host.Services.Auth;
 using ERP.Host.Services.Identity;
 using ERP.Host.Services.OpenBao;
+using ERP.Host.Services.Persistence;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
@@ -47,6 +48,7 @@ if (openBaoOptions.Enabled)
 
 // Register core services
 builder.Services.AddSingleton<PluginManager>();
+builder.Services.AddSingleton<PersistenceMigrationService>();
 builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ICorrelationIdService, CorrelationIdService>();
@@ -117,18 +119,19 @@ if (openBaoOptions.Enabled)
     using var bootstrapHttp = new HttpClient();
     IOpenBaoClient bootstrapClient = new OpenBaoClient(bootstrapHttp, openBaoOptions, NullLogger<OpenBaoClient>.Instance);
     var template = builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? "Server=(localdb)\\SQLEXPRESS;Database=ERPLight;Trusted_Connection=True;MultipleActiveResultSets=true";
+        ?? "Host=localhost;Port=5432;Database=erplight;Username=postgres;Password=postgres";
     var dbSecret = await bootstrapClient.ReadKvSecretAsync($"{openBaoOptions.PathPrefix}/host/db");
     openBaoConnectionString = OpenBaoSecrets.FillPlaceholders(template, dbSecret);
 }
 
-// Add DbContext for Identity
+// Add DbContext for Identity. PostgreSQL is the org-standard database
+// (TDS v2.0 §4.3, milestone M4; PluginJobRunner #29).
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
     var connectionString = openBaoConnectionString
         ?? builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? "Server=(localdb)\\SQLEXPRESS;Database=ERPLight;Trusted_Connection=True;MultipleActiveResultSets=true";
-    options.UseSqlServer(connectionString);
+        ?? "Host=localhost;Port=5432;Database=erplight;Username=postgres;Password=postgres";
+    options.UseNpgsql(connectionString);
 });
 
 // Add logging
@@ -158,6 +161,19 @@ foreach (var plugin in pluginManager.LoadedPlugins)
 builder.Services.AddSingleton(pluginManager);
 
 var app = builder.Build();
+
+// Run startup migrations (TDS v2.0 §4.3, milestone M4). Persistence:AutoMigrate
+// defaults to true outside Development; set it to false in Development and in
+// tests. Fail-fast: a partially migrated database must never serve traffic.
+var autoMigrate = builder.Configuration.GetValue<bool?>("Persistence:AutoMigrate")
+    ?? !app.Environment.IsDevelopment();
+if (autoMigrate)
+{
+    using var migrationScope = app.Services.CreateScope();
+    var migrator = migrationScope.ServiceProvider.GetRequiredService<PersistenceMigrationService>();
+    var migrationPluginManager = migrationScope.ServiceProvider.GetRequiredService<PluginManager>();
+    await migrator.MigrateAllAsync(migrationPluginManager.LoadedPlugins);
+}
 
 // Configure plugin middleware AFTER building the app
 var finalPluginManager = app.Services.GetRequiredService<PluginManager>();

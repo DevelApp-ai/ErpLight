@@ -132,9 +132,9 @@ public class PluginDatabaseConfiguration
     public string? ConnectionString { get; set; }
 
     /// <summary>
-    /// Gets or sets the database provider (e.g., SqlServer, PostgreSQL, SQLite).
+    /// Gets or sets the database provider (e.g., PostgreSQL, SqlServer, SQLite).
     /// </summary>
-    public string Provider { get; set; } = "SqlServer";
+    public string Provider { get; set; } = "PostgreSQL";
 
     /// <summary>
     /// Gets or sets whether to enable migrations.
