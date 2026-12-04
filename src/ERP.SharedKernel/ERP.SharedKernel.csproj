@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -7,11 +7,11 @@
     
     <!-- NuGet Package Configuration -->
     <PackageId>DevelApp.ErpLight.SharedKernel</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>DevelApp.ai</Authors>
     <Company>DevelApp.ai</Company>
-    <Description>Shared kernel for ErpLight plugin system providing common domain events, interfaces, and base classes.</Description>
-    <PackageTags>ERP;Plugin;SharedKernel;DomainEvents;CQRS</PackageTags>
+    <Description>Shared kernel for ErpLight plugin system providing common domain events, interfaces, base classes, and the EF-model JSON Schema generator behind ISchemaProvider.</Description>
+    <PackageTags>ERP;Plugin;SharedKernel;DomainEvents;CQRS;JsonSchema</PackageTags>
     <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
