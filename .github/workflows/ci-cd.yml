@@ -85,6 +85,60 @@ jobs:
           timeout 60s dotnet run --configuration Release --no-build || echo "Demo completed or timed out safely"
         fi
 
+  diagnose-macos-tests:
+    # TEMPORARY M7 diagnostic (revert before merge): when build-and-test fails,
+    # rerun the tests on macOS with the output captured and post the failing
+    # test output as a PR comment (CI logs are not otherwise readable).
+    runs-on: macos-latest
+    needs: build-and-test
+    if: failure()
+    permissions:
+      contents: read
+      issues: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Restore dependencies
+      run: dotnet restore ErpLight.sln
+
+    - name: Build solution
+      run: dotnet build ErpLight.sln --no-restore --configuration Release
+
+    - name: Run tests (captured, up to 3 attempts)
+      shell: bash
+      run: |
+        : > diagnose.log
+        for attempt in 1 2 3; do
+          if dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" >> diagnose.log 2>&1; then
+            echo "attempt=${attempt} outcome=passed" >> diagnose.log
+            break
+          else
+            echo "attempt=${attempt} outcome=failed" >> diagnose.log
+          fi
+        done
+
+    - name: Post test output to PR (temporary M7 diagnostic)
+      if: always()
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const fs = require('fs');
+          let body = '';
+          try { body = fs.readFileSync('diagnose.log', 'utf8'); } catch (e) { body = 'diagnose.log not found: ' + e.message; }
+          const payload = body.split('\n').slice(-400).join('\n').slice(0, 55000);
+          await github.rest.issues.createComment({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+            body: 'Temporary CI diagnostic (removed before merge):\n\`\`\`\n' + payload + '\n\`\`\`'
+          });
+
   package:
     needs: build-and-test
     runs-on: ubuntu-latest
