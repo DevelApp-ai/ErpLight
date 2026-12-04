@@ -1,6 +1,7 @@
 using ERP.Host.Data;
 using ERP.Host.Services.Persistence;
 using ERP.SharedKernel.Contracts;
+using ERP.SharedKernel.Events.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,7 +10,8 @@ using Moq;
 namespace ERP.Host.Tests.Services;
 
 /// <summary>
-/// Unit tests for PersistenceMigrationService (TDS v2.0 §4.3, milestone M4).
+/// Unit tests for PersistenceMigrationService (TDS v2.0 §4.3, milestone M4;
+/// outbox migration TDS §4.6, milestone M8).
 /// </summary>
 public class PersistenceMigrationTests
 {
@@ -74,10 +76,11 @@ public class PersistenceMigrationTests
     }
 
     [Fact]
-    public async Task MigrateAllAsync_MigratesHostAndPluginDataModules()
+    public async Task MigrateAllAsync_MigratesHostOutboxAndPluginDataModules()
     {
         var services = new ServiceCollection();
         services.AddDbContext<ApplicationDbContext>(o => o.UseInMemoryDatabase("host-db"));
+        services.AddDbContext<OutboxDbContext>(o => o.UseInMemoryDatabase("outbox-db"));
         services.AddDbContext<TestPluginContext>(o => o.UseInMemoryDatabase("plugin-db"));
         var provider = services.BuildServiceProvider();
         var migrator = CreateService(provider);
@@ -92,6 +95,7 @@ public class PersistenceMigrationTests
 
         await using var scope = provider.CreateAsyncScope();
         Assert.True(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.IsInMemory());
+        Assert.True(scope.ServiceProvider.GetRequiredService<OutboxDbContext>().Database.IsInMemory());
         Assert.True(scope.ServiceProvider.GetRequiredService<TestPluginContext>().Database.IsInMemory());
     }
 
