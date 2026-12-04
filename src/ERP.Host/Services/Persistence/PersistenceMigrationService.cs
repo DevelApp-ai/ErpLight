@@ -1,5 +1,6 @@
 using ERP.Host.Data;
 using ERP.SharedKernel.Contracts;
+using ERP.SharedKernel.Events.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -31,14 +32,22 @@ public class PersistenceMigrationService
     }
 
     /// <summary>
-    /// Migrates the host's own <see cref="ApplicationDbContext"/> and the
-    /// DbContext of every loaded plugin that implements <see cref="IDataModule"/>.
+    /// Migrates the host's own <see cref="ApplicationDbContext"/>, the
+    /// outbox context (TDS v2.0 §4.6, milestone M8) and the DbContext of
+    /// every loaded plugin that implements <see cref="IDataModule"/>.
     /// </summary>
     public async Task MigrateAllAsync(IReadOnlyList<IPluginModule> plugins, CancellationToken cancellationToken = default)
     {
         var hostContext = _serviceProvider.GetRequiredService<ApplicationDbContext>();
         _logger.LogInformation("Persistence: migrating host ApplicationDbContext");
         await MigrateAsync(hostContext, cancellationToken);
+
+        // Outbox (TDS v2.0 §4.6, milestone M8): the integration-event outbox
+        // lives in its own schema in the same database and follows the same
+        // startup rules as the host and plugin contexts.
+        var outboxContext = _serviceProvider.GetRequiredService<OutboxDbContext>();
+        _logger.LogInformation("Persistence: migrating outbox OutboxDbContext");
+        await MigrateAsync(outboxContext, cancellationToken);
 
         foreach (var plugin in plugins.Where(p => p is IDataModule))
         {
@@ -68,7 +77,7 @@ public class PersistenceMigrationService
         }
 
         var lockName = GetLockName(context);
-        _logger.LogInformation("Persistence: acquiring advisory lock '{LockName}' for {Context}",
+        _logger.LogInformation("Persistence: acquiring advisory lock '{LockName}' for {Context}", 
             lockName, context.GetType().Name);
 
         var strategy = database.CreateExecutionStrategy();

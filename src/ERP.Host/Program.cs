@@ -9,6 +9,7 @@ using ERP.Host.Services.Persistence;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
+using ERP.SharedKernel.Events.Outbox;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -107,8 +108,8 @@ builder.Services.AddScoped<JwtAuthService>();
 builder.Services.AddScoped<IAuthService>(sp => sp.GetRequiredService<AuthService>());
 
 // OpenBao secrets (TDS v2.0 §4.2, milestone M3): when enabled, log in with the
-// workload's Kubernetes service-account token and fill the {placeholders} in the
-// connection-string template from the erplight/host/db secret. Fail-fast: a
+// workload's Kubernetes service-account token and fill the {placeholders} in
+// the connection-string template from the erplight/host/db secret. Fail-fast: a
 // partially resolved secret must never reach the database layer.
 string? openBaoConnectionString = null;
 if (openBaoOptions.Enabled)
@@ -124,15 +125,24 @@ if (openBaoOptions.Enabled)
     openBaoConnectionString = OpenBaoSecrets.FillPlaceholders(template, dbSecret);
 }
 
-// Add DbContext for Identity. PostgreSQL is the org-standard database
-// (TDS v2.0 §4.3, milestone M4; PluginJobRunner #29).
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-{
-    var connectionString = openBaoConnectionString
-        ?? builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? "Host=localhost;Port=5432;Database=erplight;Username=postgres;Password=postgres";
-    options.UseNpgsql(connectionString);
-});
+// Connection string for the application database. PostgreSQL is the
+// org-standard database (TDS v2.0 §4.3, milestone M4; PluginJobRunner #29).
+var connectionString = openBaoConnectionString
+    ?? builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Host=localhost;Port=5432;Database=erplight;Username=postgres;Password=postgres";
+
+// Add DbContext for Identity.
+builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString));
+
+// Outbox event bus (TDS v2.0 §4.6, milestone M8): integration events are
+// persisted in the outbox schema of the application database and delivered
+// by a background dispatcher to in-process integration handlers. AutoDispatch
+// follows the Persistence:AutoMigrate convention: off in Development and
+// tests unless explicitly enabled, on elsewhere.
+var outboxAutoDispatch = builder.Configuration.GetValue<bool?>("Outbox:AutoDispatch")
+    ?? !builder.Environment.IsDevelopment();
+builder.Services.AddDbContext<OutboxDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddErpLightOutbox(options => options.AutoDispatch = outboxAutoDispatch);
 
 // Add logging
 builder.Services.AddLogging();
