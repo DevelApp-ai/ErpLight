@@ -125,11 +125,11 @@ jobs:
           const lines = log.split('\n');
           const keep = [];
           for (let i = 0; i < lines.length; i++) {
-            if (/^\s*(Failed|Passed|Skipped)\s|Error Message|Exception|failed!|^\s+Assert\b|Test Run|Total tests|at ERP\./.test(lines[i])) {
+            if (/^\s*Failed\s|^\s+at ERP\.|Error Message|Stack Trace|Test Run (Successful|Failed)|Total tests:|Failed!|^\s+Assert|Exception|exception\./.test(lines[i])) {
               keep.push(lines[i].slice(0, 300));
             }
           }
-          const body = 'Diagnostic test run (no coverage collector) exit code: ' + process.env.TEST_EXIT_CODE + '\nTest summary lines:\n\n```\n' + keep.slice(-80).join('\n') + '\n```';
+          const body = 'Diagnostic test run (no coverage collector) exit code: ' + process.env.TEST_EXIT_CODE + '\nFailure lines only:\n\n```\n' + keep.join('\n') + '\n```';
           await github.rest.issues.createComment({
             owner: context.repo.owner,
             repo: context.repo.repo,
