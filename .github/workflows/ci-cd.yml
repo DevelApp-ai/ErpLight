@@ -28,6 +28,11 @@ env:
   
 jobs:
   build-and-test:
+    # TEMPORARY M7 diagnostic (revert before merge): issues:write lets the
+    # failing test output be posted as a PR comment below.
+    permissions:
+      contents: read
+      issues: write
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -49,7 +54,32 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      shell: bash
+      run: |
+        set -o pipefail
+        dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" 2>&1 | tee test-output.log
+      
+    - name: Post failing test output to PR (temporary M7 diagnostic)
+      if: failure() && github.event_name == 'pull_request'
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const fs = require('fs');
+          let body = '';
+          try {
+            body = fs.readFileSync('test-output.log', 'utf8');
+          } catch (e) {
+            core.setFailed('test-output.log not found: ' + e.message);
+            return;
+          }
+          const lines = body.split('\n');
+          const payload = lines.slice(-400).join('\n').slice(0, 55000);
+          await github.rest.issues.createComment({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+            body: 'Temporary CI diagnostic (removed before merge):\n```\n' + payload + '\n```'
+          });
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
@@ -216,8 +246,8 @@ jobs:
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ secrets.GITHUB_TOKEN }} --source https://nuget.pkg.github.com/DevelApp-ai/index.json --skip-duplicate
 
     - name: Determine version
-      # The csprojs pin 1.0.0; read the version from the SharedKernel nupkg
-      # filename (last 3 dot-separated fields before the extension).
+      # The csprojs pin their semver; read the version from the SharedKernel
+      # nupkg filename (last 3 dot-separated fields before the extension).
       shell: bash
       run: |
         VERSION=$(basename "$(ls packages/DevelApp.ErpLight.SharedKernel*.nupkg | head -n1)" | awk -F. '{print $(NF-3)"."$(NF-2)"."$(NF-1)}')
