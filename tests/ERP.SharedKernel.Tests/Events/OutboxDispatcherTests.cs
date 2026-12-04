@@ -158,7 +158,8 @@ public class OutboxDispatcherTests
     public async Task Dispatch_ExhaustedAttempts_MarksFailedTerminally()
     {
         // Arrange: one attempt away from the limit.
-        var (provider, _, store) = BuildHost(configure: options => options.MaxAttempts = 3);
+        var (provider, handler, store) = BuildHost(configure: options => options.MaxAttempts = 3);
+        handler.Throw = true;
         var bus = provider.GetRequiredService<IIntegrationEventBus>();
         await bus.PublishAsync(new InvoiceIssuedTestEvent { InvoiceNumber = "INV-003" });
         store.Enqueued[0].AttemptCount = 2;
