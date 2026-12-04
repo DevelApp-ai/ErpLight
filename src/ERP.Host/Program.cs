@@ -7,6 +7,7 @@ using ERP.Host.Services.Identity;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
 using ERP.SharedKernel.Configuration;
+using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
 using ERP.SharedKernel.Events.Outbox;
@@ -32,6 +33,12 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddHealthChecks()
     .AddCheck<PluginSystemHealthCheck>("plugin_system_readiness", tags: new[] { "ready" });
+
+// Merged OpenAPI (TDS v2.0 §4.1, R3, milestone M9): a single document at
+// GET /swagger/v1/swagger.json covering the host and every contributed
+// plugin endpoint.
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 // Identity/secrets readiness checks (TDS v2.0 §4.2, milestone M3), registered only
 // when the respective backend is configured.
@@ -170,6 +177,12 @@ foreach (var plugin in pluginManager.LoadedPlugins)
 // Register the configured plugin manager as singleton
 builder.Services.AddSingleton(pluginManager);
 
+// Per-plugin authorization policies (TDS v2.0 §4.1, milestone M9): every
+// loaded plugin gets policy Plugin-{module} (authenticated user) required
+// by its contributed API endpoints. Resolved lazily so the final
+// plugin-manager registration applies.
+builder.Services.AddPluginApiPolicies();
+
 var app = builder.Build();
 
 // Run startup migrations (TDS v2.0 §4.3, milestone M4). Persistence:AutoMigrate
@@ -198,6 +211,22 @@ foreach (var plugin in finalPluginManager.LoadedPlugins)
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
         logger.LogError(ex, "Failed to configure middleware for plugin {ModuleId}", plugin.ModuleId);
     }
+}
+
+// Plugin API surface (TDS v2.0 §4.1, R3, milestone M9): contributed
+// minimal-API endpoints under /api/{module} plus the JSON Schema endpoint
+// for every registered schema provider (R9); the merged OpenAPI document
+// is served at GET /openapi/v1.json.
+var schemaProviders = app.Services.GetServices<ISchemaProvider>().ToList();
+PluginApiMapper.MapPluginApis(app, finalPluginManager.LoadedPlugins, schemaProviders);
+
+// Serve the merged OpenAPI document (the Swagger UI is development-only;
+// the JSON document carries no secrets and the endpoints stay secured by
+// the per-plugin policies).
+app.UseSwagger();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwaggerUI();
 }
 
 // Configure the HTTP request pipeline.
