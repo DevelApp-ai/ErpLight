@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace ERP.SharedKernel.Events.Outbox;
 
 /// <summary>
