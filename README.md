@@ -275,6 +275,7 @@ public class MyEventHandler : IEventHandler<InvoiceCreatedEvent>
 - ✅ **Event System**: Asynchronous event publishing and handling
 - ✅ **Testing**: Unit tests plus host integration tests for readiness and correlation IDs
 - ✅ **Operational Baseline**: Health/live and readiness probes with correlation ID propagation
+- ✅ **Plugin Data Modules**: PostgreSQL schema-per-plugin persistence and EF-model JSON Schema generation (SharedKernel 1.1.0, `ISchemaProvider`)
 - 🔄 **In Development**: Additional business functionality and plugins
 
 ## 🎯 Next Steps
