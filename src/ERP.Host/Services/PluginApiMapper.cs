@@ -16,7 +16,7 @@ namespace ERP.Host.Services;
 /// are grouped under /api/{module} and require the per-plugin authorization
 /// policy <c>Plugin-{module}</c> (authenticated user, registered by
 /// <see cref="PluginAuthorizationSetup"/>). All contributed endpoints appear
-/// in the merged OpenAPI document at GET /openapi/v1.json.
+/// in the merged OpenAPI document at GET /swagger/v1/swagger.json.
 /// </summary>
 public static class PluginApiMapper
 {

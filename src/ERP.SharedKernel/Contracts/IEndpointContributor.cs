@@ -12,7 +12,7 @@ namespace ERP.SharedKernel.Contracts;
 /// authenticated by default; a contributor can layer finer-grained
 /// requirements (e.g. RequireAdmin) onto individual endpoints. All
 /// contributed endpoints appear in the host's merged OpenAPI document
-/// served at GET /openapi/v1.json.
+/// served at GET /swagger/v1/swagger.json.
 /// </summary>
 public interface IEndpointContributor
 {

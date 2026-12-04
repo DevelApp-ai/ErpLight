@@ -177,7 +177,7 @@ public class PluginApiTests
         using var client = factory.CreateClient();
 
         // Act
-        var response = await client.GetAsync("/openapi/v1.json");
+        var response = await client.GetAsync("/swagger/v1/swagger.json");
 
         // Assert: one merged document covers the contributed endpoints.
         Assert.True(response.IsSuccessStatusCode);

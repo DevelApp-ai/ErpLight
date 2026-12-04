@@ -35,9 +35,10 @@ builder.Services.AddHealthChecks()
     .AddCheck<PluginSystemHealthCheck>("plugin_system_readiness", tags: new[] { "ready" });
 
 // Merged OpenAPI (TDS v2.0 §4.1, R3, milestone M9): a single document at
-// GET /openapi/v1.json covering the host and every contributed plugin
-// endpoint.
-builder.Services.AddOpenApi();
+// GET /swagger/v1/swagger.json covering the host and every contributed
+// plugin endpoint.
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 // Identity/secrets readiness checks (TDS v2.0 §4.2, milestone M3), registered only
 // when the respective backend is configured.
@@ -218,7 +219,15 @@ foreach (var plugin in finalPluginManager.LoadedPlugins)
 // is served at GET /openapi/v1.json.
 var schemaProviders = app.Services.GetServices<ISchemaProvider>().ToList();
 PluginApiMapper.MapPluginApis(app, finalPluginManager.LoadedPlugins, schemaProviders);
-app.MapOpenApi();
+
+// Serve the merged OpenAPI document (the Swagger UI is development-only;
+// the JSON document carries no secrets and the endpoints stay secured by
+// the per-plugin policies).
+app.UseSwagger();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwaggerUI();
+}
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
