@@ -11,10 +11,11 @@ namespace ERP.SharedKernel.Schema;
 /// definition in <c>$defs</c> (properties flattened across the inheritance
 /// chain, so table-per-hierarchy subtypes carry their base properties), and
 /// every entity set becomes a top-level array property referencing its
-/// definition. The generated schema mirrors the constraints the EF model
-/// encodes — required (NOT NULL, non-generated columns), max length, CLR
-/// type mappings with formats, enum constraints and foreign-key annotations —
-/// so frontend validation with json-subschema-form matches the database.
+/// definition; entity sets are named as the camelCase entity type name. The
+/// generated schema mirrors the constraints the EF model encodes — required
+/// (NOT NULL, non-generated columns), max length, CLR type mappings with
+/// formats, enum constraints and foreign-key annotations — so frontend
+/// validation with json-subschema-form matches the database.
 /// </summary>
 public static class EntityJsonSchemaGenerator
 {

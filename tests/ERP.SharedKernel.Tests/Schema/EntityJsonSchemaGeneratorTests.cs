@@ -62,13 +62,13 @@ public class EntityJsonSchemaGeneratorTests
         Assert.NotNull(definitions["SampleCategory"]);
 
         var properties = (JsonObject)schema["properties"]!;
-        Assert.NotNull(properties["sampleCustomers"]);
-        Assert.NotNull(properties["sampleCategories"]);
+        Assert.NotNull(properties["sampleCustomer"]);
+        Assert.NotNull(properties["sampleCategory"]);
 
         Assert.Equal("#/$defs/SampleCustomer",
-            At(schema, "properties", "sampleCustomers", "items", "$ref").GetValue<string>());
+            At(schema, "properties", "sampleCustomer", "items", "$ref").GetValue<string>());
         Assert.Equal("#/$defs/SampleCategory",
-            At(schema, "properties", "sampleCategories", "items", "$ref").GetValue<string>());
+            At(schema, "properties", "sampleCategory", "items", "$ref").GetValue<string>());
     }
 
     [Fact]
