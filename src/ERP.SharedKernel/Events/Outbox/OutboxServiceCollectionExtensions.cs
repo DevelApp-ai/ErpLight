@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -39,7 +40,13 @@ public static class OutboxServiceCollectionExtensions
         services.TryAddSingleton<IIntegrationEventTypeResolver, AssemblyScanningIntegrationEventTypeResolver>();
         services.TryAddScoped<IOutboxStore, EfOutboxStore>();
         services.TryAddScoped<IIntegrationEventBus, OutboxEventBus>();
-        services.AddHostedService<OutboxDispatcher>();
+
+        // One dispatcher instance serves both registrations: the concrete
+        // type (hosts and tests drive DispatchDueOnceAsync directly) and
+        // the hosted service (the background polling loop).
+        services.TryAddSingleton<OutboxDispatcher>();
+        services.TryAddSingleton<IHostedService>(serviceProvider =>
+            serviceProvider.GetRequiredService<OutboxDispatcher>());
 
         return services;
     }
