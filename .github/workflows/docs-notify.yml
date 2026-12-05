@@ -1,9 +1,9 @@
 # M6 (ErpLight TDS v2.0 section 7, ErpLight issue #18): after a push to main,
-# ask the ErpLight-Docs repo to rebuild https://docs.erplight.org from the
-# current main of ErpLight and ErpLight-Plugin.
-# The dispatch target repo is created separately; until it exists the API call
-# returns 404, so the step is continue-on-error and this workflow stays green.
-# The PAT (repo scope) is stored as repository secret DOCS_DISPATCH_PAT.
+# ask the ErpLight-Website repo to rebuild https://docs.erplight.org from the
+# current main of ErpLight and ErpLight-Plugin. erplight.org itself is hosted
+# on Nordicway; docs.erplight.org is the GitHub Pages site of
+# DevelApp-ai/ErpLight-Website, assembled by its docs.yml workflow.
+# The PAT is stored as repository secret DOCS_DISPATCH_PAT.
 name: Docs notify
 
 on:
@@ -17,7 +17,7 @@ jobs:
   notify-docs:
     runs-on: ubuntu-latest
     steps:
-      - name: Dispatch docs rebuild in ErpLight-Docs
+      - name: Dispatch docs rebuild in ErpLight-Website
         continue-on-error: true
         env:
           DOCS_PAT: ${{ secrets.DOCS_DISPATCH_PAT }}
@@ -26,7 +26,7 @@ jobs:
             -H "Authorization: Bearer ${DOCS_PAT}" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/DevelApp-ai/ErpLight-Docs/dispatches \
+            https://api.github.com/repos/DevelApp-ai/ErpLight-Website/dispatches \
             -d '{"event_type":"erplight-docs-update"}')
           echo "dispatch HTTP ${code}"
           cat /tmp/dispatch.json || true
