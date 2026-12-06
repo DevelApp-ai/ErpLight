@@ -9,14 +9,15 @@ using Microsoft.Extensions.Options;
 namespace ERP.SharedKernel.Events.Outbox;
 
 /// <summary>
-/// Background dispatcher for the outbox (TDS v2.0 §4.6, milestone M8).
+/// Background dispatcher for the outbox (TDS v2.0 §4.6, milestones M8/M12).
 /// Polls the outbox store for due messages, deserializes each payload to
 /// its integration event type and delivers it to every registered
-/// <see cref="IIntegrationEventHandler{TEvent}"/>. Failed deliveries retry
-/// with exponential backoff until <see cref="OutboxOptions.MaxAttempts"/>,
+/// <see cref="IIntegrationEventHandler{TEvent}"/>, then to every registered
+/// <see cref="IOutboxExternalPublisher"/> adapter (milestone M12; the
+/// Postmaster transport is the first). Failed deliveries retry with
+/// exponential backoff until <see cref="OutboxOptions.MaxAttempts"/>,
 /// after which the message is parked as
-/// <see cref="OutboxMessageStatus.Failed"/> for inspection. External
-/// adapters (Postmaster transport) join in milestone M12.
+/// <see cref="OutboxMessageStatus.Failed"/> for inspection.
 /// <para>
 /// Infrastructure errors (e.g. database unreachable) never crash the
 /// host: the cycle logs a warning and retries after the poll interval.
@@ -159,6 +160,17 @@ public class OutboxDispatcher : BackgroundService
                 {
                     await task;
                 }
+            }
+
+            // External adapters (TDS v2.0 §4.6 leg 3, milestone M12): every
+            // registered IOutboxExternalPublisher receives the event after
+            // the in-process handlers, before the message is marked
+            // dispatched. A throwing publisher fails the whole delivery
+            // attempt (at-least-once: in-process handlers see the event
+            // again on the retry pass), so adapters must be idempotent.
+            foreach (var externalPublisher in services.GetServices<IOutboxExternalPublisher>())
+            {
+                await externalPublisher.PublishAsync(integrationEvent, cancellationToken);
             }
 
             await store.MarkDispatchedAsync(message, cancellationToken);
