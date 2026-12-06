@@ -258,10 +258,30 @@ public class JobDispatcherTests
         // identity, so traces correlate across substrates (PJr-3).
         var activity = Assert.Single(activities);
         Assert.Equal(JobTelemetry.ActivityNameJobExecution, activity.OperationName);
-        Assert.Equal("42", activity.GetTagValue(JobTelemetry.TagJobId) as string);
-        Assert.Equal("corr-telemetry", activity.GetTagValue(JobTelemetry.TagCorrelationId) as string);
-        Assert.Equal("RecordingExecutor", activity.GetTagValue(JobTelemetry.TagJobExecutor) as string);
-        Assert.Equal("dunning.trigger", activity.GetTagValue(JobTelemetry.TagTriggerId) as string);
-        Assert.Equal("ERP.Host", activity.GetTagValue(JobTelemetry.TagEmittedBy) as string);
+        Assert.Equal("42", GetTag(activity, JobTelemetry.TagJobId));
+        Assert.Equal("corr-telemetry", GetTag(activity, JobTelemetry.TagCorrelationId));
+        Assert.Equal("RecordingExecutor", GetTag(activity, JobTelemetry.TagJobExecutor));
+        Assert.Equal("dunning.trigger", GetTag(activity, JobTelemetry.TagTriggerId));
+        Assert.Equal("ERP.Host", GetTag(activity, JobTelemetry.TagEmittedBy));
+    }
+
+    /// <summary>
+    /// Reads a tag from an activity's <see cref="Activity.TagObjects"/>
+    /// (net8.0 has no <c>Activity.GetTagValue</c>, which is .NET 9+).
+    /// </summary>
+    /// <param name="activity">The activity.</param>
+    /// <param name="key">The tag key.</param>
+    /// <returns>The tag value as a string, or null.</returns>
+    private static string? GetTag(Activity activity, string key)
+    {
+        foreach (var (tagKey, value) in activity.TagObjects)
+        {
+            if (string.Equals(tagKey, key, StringComparison.Ordinal))
+            {
+                return value as string;
+            }
+        }
+
+        return null;
     }
 }

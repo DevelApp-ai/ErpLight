@@ -1,6 +1,7 @@
 using ERP.SharedKernel.Events;
 using ERP.SharedKernel.Events.Outbox;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ERP.SharedKernel.Tests.Events;

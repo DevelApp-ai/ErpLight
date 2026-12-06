@@ -49,7 +49,7 @@ public class QuartzEmissionJob : IJob
     }
 
     /// <inheritdoc />
-    public async Task Execute(IJobExecutionContext context)
+    public async Task Execute(Quartz.IJobExecutionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
