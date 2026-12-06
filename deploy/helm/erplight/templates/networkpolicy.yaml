@@ -1,0 +1,88 @@
+{{- if .Values.networkPolicy.enabled }}
+# Workload-tier network policy: default-deny for this pod with explicit
+# allows (TDS v2.0 §4.2/§4.11). The namespace-wide default-deny lives in
+# deploy/kustomize; k3s exempts node->pod kubelet probe traffic from
+# enforcement, so health probes need no extra allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "erplight.fullname" . }}
+  labels:
+    {{- include "erplight.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "erplight.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    {{- if .Values.networkPolicy.allowSameNamespace }}
+    # Same-namespace traffic (Postmaster, PJR, rig helper pods) on the app port.
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+    {{- end }}
+    # The public entry via ingress-nginx.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressNamespaceSelector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS (CoreDNS in kube-system on k3s).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Kubernetes API endpoint (service CIDR), for containerized plugin
+    # execution creating pods/jobs.
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.apiServerCidr }}
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- if .Values.networkPolicy.postgres.enabled }}
+    # Application database (org-standard PostgreSQL).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.postgres.selector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.postgres.port }}
+    {{- end }}
+    {{- if .Values.networkPolicy.openbao.enabled }}
+    # OpenBao (TDS §4.2: apps -> openbao:8200 only).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.openbao.selector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.openbao.port }}
+    {{- end }}
+    {{- if .Values.networkPolicy.zitadel.enabled }}
+    # Zitadel (TDS §4.2: apps -> zitadel:8080 only).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.zitadel.selector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.zitadel.port }}
+    {{- end }}
+{{- end }}

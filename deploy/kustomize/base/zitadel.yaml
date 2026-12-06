@@ -1,0 +1,83 @@
+# Zitadel identity backend (TDS v2.0 §4.2, org decision #70): self-hosted,
+# UNMODIFIED upstream image (ghcr.io/zitadel/zitadel). Pin the current v4 tag
+# at deploy time.
+#
+# RIG shape: single replica against the rig PostgreSQL (k3s overlay), HTTP
+# (ZITADEL_EXTERNALSECURE=false), masterkey from the zitadel-masterkey Secret
+# (bootstrap: kubectl -n erplight create secret generic zitadel-masterkey
+# --from-literal=masterkey=<32-char-key>). Exact env wiring is finalized
+# during rig validation (postponed queue item - see deploy/README.md).
+#
+# PRODUCTION (Talos): dedicated database (CNPG), ZITADEL_EXTERNALSECURE=true
+# (patched in the talos overlay), public login route through ingress-nginx.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zitadel
+  namespace: erplight
+  labels:
+    app.kubernetes.io/name: zitadel
+    app.kubernetes.io/part-of: erplight
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: zitadel
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: zitadel
+    spec:
+      containers:
+        - name: zitadel
+          image: ghcr.io/zitadel/zitadel:v4.21.0
+          env:
+            - name: ZITADEL_MASTERKEY
+              valueFrom:
+                secretKeyRef:
+                  name: zitadel-masterkey
+                  key: masterkey
+            - name: ZITADEL_EXTERNALSECURE
+              value: "false"
+            - name: ZITADEL_DATABASE_POSTGRES_HOST
+              value: postgresql.erplight.svc.cluster.local
+            - name: ZITADEL_DATABASE_POSTGRES_PORT
+              value: "5432"
+            - name: ZITADEL_DATABASE_POSTGRES_DATABASE
+              value: erplight
+            - name: ZITADEL_DATABASE_POSTGRES_USER_USERNAME
+              value: erplight
+            - name: ZITADEL_DATABASE_POSTGRES_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: erplight-postgres
+                  key: password
+            - name: ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME
+              value: erplight
+            - name: ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: erplight-postgres
+                  key: password
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /debug/healthz
+              port: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zitadel
+  namespace: erplight
+  labels:
+    app.kubernetes.io/name: zitadel
+spec:
+  selector:
+    app.kubernetes.io/name: zitadel
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

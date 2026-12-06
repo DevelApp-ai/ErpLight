@@ -1,0 +1,49 @@
+# Infra-tier network policy allows (TDS v2.0 §4.2/§4.11). The namespace-wide
+# default-deny sits in default-deny.yaml; these are the explicit ingress
+# allows for the platform pieces. Workload-tier allows render from the Helm
+# chart (deploy/helm/erplight/templates/networkpolicy.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-openbao
+  namespace: erplight
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openbao
+  policyTypes:
+    - Ingress
+  ingress:
+    # TDS §4.2: apps -> openbao:8200 only.
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8200
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-zitadel
+  namespace: erplight
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: zitadel
+  policyTypes:
+    - Ingress
+  ingress:
+    # TDS §4.2: apps -> zitadel:8080 only (plus the public login route via
+    # ingress-nginx).
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
