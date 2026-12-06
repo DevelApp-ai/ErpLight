@@ -4,13 +4,16 @@ using ERP.Host.Models.Auth;
 using ERP.Host.Services;
 using ERP.Host.Services.Auth;
 using ERP.Host.Services.Identity;
+using ERP.Host.Services.Jobs;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
+using ERP.Host.Services.Postmaster;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
 using ERP.SharedKernel.Events.Outbox;
+using ERP.SharedKernel.Jobs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -18,6 +21,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using Quartz;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,6 +31,7 @@ var builder = WebApplication.CreateBuilder(args);
 // OpenBao for secrets when OpenBao:Enabled is set (fail-fast when enabled).
 var zitadelOptions = builder.Configuration.GetSection(ZitadelOptions.SectionName).Get<ZitadelOptions>() ?? new ZitadelOptions();
 var openBaoOptions = builder.Configuration.GetSection(OpenBaoOptions.SectionName).Get<OpenBaoOptions>() ?? new OpenBaoOptions();
+var postmasterOptions = builder.Configuration.GetSection(PostmasterOptions.SectionName).Get<PostmasterOptions>() ?? new PostmasterOptions();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -143,13 +148,58 @@ builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql
 
 // Outbox event bus (TDS v2.0 §4.6, milestone M8): integration events are
 // persisted in the outbox schema of the application database and delivered
-// by a background dispatcher to in-process integration handlers. AutoDispatch
+// by a background dispatcher to in-process integration handlers and (M12)
+// to external adapters such as the Postmaster transport. AutoDispatch
 // follows the Persistence:AutoMigrate convention: off in Development and
 // tests unless explicitly enabled, on elsewhere.
 var outboxAutoDispatch = builder.Configuration.GetValue<bool?>("Outbox:AutoDispatch")
     ?? !builder.Environment.IsDevelopment();
 builder.Services.AddDbContext<OutboxDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddErpLightOutbox(options => options.AutoDispatch = outboxAutoDispatch);
+
+// Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
+// PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
+// drives cron/interval schedules whose fires emit pending Job rows via
+// QuartzEmissionJob. Enabled follows the outbox convention: off in
+// Development and tests unless explicitly enabled, on elsewhere. The
+// Quartz runtime is only wired when jobs are enabled so test hosts keep
+// the pre-M12 service shape (Quartz's scheduler registry is
+// process-global, which collides across sequentially built test hosts).
+var jobsEnabled = builder.Configuration.GetValue<bool?>("Jobs:Enabled")
+    ?? !builder.Environment.IsDevelopment();
+builder.Services.AddDbContext<JobDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddOptions<JobsOptions>().Bind(builder.Configuration.GetSection(JobsOptions.SectionName));
+builder.Services.AddErpLightJobs(options => options.Enabled = jobsEnabled);
+if (jobsEnabled)
+{
+    builder.Services.AddQuartz();
+    builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = false);
+    builder.Services.AddSingleton<QuartzJobScheduler>();
+    builder.Services.AddSingleton<IHostedService>(serviceProvider =>
+        serviceProvider.GetRequiredService<QuartzJobScheduler>());
+}
+
+// Postmaster transport (TDS v2.0 §4.6 leg 3, milestone M12), strictly
+// opt-in: when enabled and configured, dispatched integration events are
+// published to Postmaster service-to-group messages and inbound messages
+// are consumed over the SignalR hub and routed to plugin processors.
+builder.Services.Configure<PostmasterOptions>(builder.Configuration.GetSection(PostmasterOptions.SectionName));
+if (postmasterOptions.IsConfigured)
+{
+    builder.Services.AddHttpClient<PostmasterTransport>()
+        .ConfigureHttpClient(client =>
+        {
+            client.BaseAddress = new Uri(postmasterOptions.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
+    builder.Services.AddScoped<IOutboxExternalPublisher>(serviceProvider =>
+        serviceProvider.GetRequiredService<PostmasterTransport>());
+    builder.Services.AddSingleton<IPostmasterHubConnection>(_ =>
+        new SignalRPostmasterHubConnection(postmasterOptions));
+    builder.Services.AddSingleton<PostmasterConsumerService>();
+    builder.Services.AddSingleton<IHostedService>(serviceProvider =>
+        serviceProvider.GetRequiredService<PostmasterConsumerService>());
+}
 
 // Add logging
 builder.Services.AddLogging();

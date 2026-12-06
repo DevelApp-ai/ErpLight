@@ -1,6 +1,7 @@
 using ERP.Host.Data;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Events.Outbox;
+using ERP.SharedKernel.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -33,8 +34,9 @@ public class PersistenceMigrationService
 
     /// <summary>
     /// Migrates the host's own <see cref="ApplicationDbContext"/>, the
-    /// outbox context (TDS v2.0 §4.6, milestone M8) and the DbContext of
-    /// every loaded plugin that implements <see cref="IDataModule"/>.
+    /// outbox context (TDS v2.0 §4.6, milestone M8), the job ledger
+    /// context (TDS v2.0 §4.7, milestone M12) and the DbContext of every
+    /// loaded plugin that implements <see cref="IDataModule"/>.
     /// </summary>
     public async Task MigrateAllAsync(IReadOnlyList<IPluginModule> plugins, CancellationToken cancellationToken = default)
     {
@@ -48,6 +50,12 @@ public class PersistenceMigrationService
         var outboxContext = _serviceProvider.GetRequiredService<OutboxDbContext>();
         _logger.LogInformation("Persistence: migrating outbox OutboxDbContext");
         await MigrateAsync(outboxContext, cancellationToken);
+
+        // Job ledger (TDS v2.0 §4.7, milestone M12): the PJR-pattern job
+        // rows live in their own schema in the same database.
+        var jobContext = _serviceProvider.GetRequiredService<JobDbContext>();
+        _logger.LogInformation("Persistence: migrating job ledger JobDbContext");
+        await MigrateAsync(jobContext, cancellationToken);
 
         foreach (var plugin in plugins.Where(p => p is IDataModule))
         {
