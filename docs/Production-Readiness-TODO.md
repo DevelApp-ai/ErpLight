@@ -38,7 +38,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [ ] Add lint/static analysis quality gates and enforce branch protections
 - [ ] Add environment promotion flow (dev → staging → prod)
 - [ ] Add automated versioning/changelog/release notes
-- [ ] Validate deployment artifact strategy (container or package-based)
+- [x] Validate deployment artifact strategy (container or package-based) — container image + Helm/kustomize topology, M13 (TDS v2.0 §4.11); image lane in CI, rig validation via develapp-k8s-testkit
 
 ## Phase 8 — Operability
 - [ ] Create operational docs (runbook, on-call, incident process)

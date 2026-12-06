@@ -216,11 +216,28 @@ tests/
 6. **Health endpoints**
    - Live: `http://localhost:5181/health/live`
    - Ready: `http://localhost:5181/health/ready`
+   - Aggregate: `http://localhost:5181/health`
+   - Anonymous access is opt-in default-off (org G4): unauthenticated requests
+     answer `401` unless `ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` or
+     `Health:AllowAnonymousProbes` is set — the Kubernetes Deployment sets it
+     for kubelet probes.
 
 ### Running Tests
 ```bash
 dotnet test
 ```
+
+## ☸️ Kubernetes Deployment (M13)
+
+The host ships as a container image plus a two-layer packaging (Helm chart
+for the app tier, kustomize for infra) — see [`deploy/README.md`](deploy/README.md)
+and the [DevOps Guide](docs/DevOps-Guide.md):
+
+- Image `ghcr.io/develapp-ai/erplight-host:v{version}` (CI image lane, never `:latest`)
+- Probes: DB-free `/health/live`, gated `/health/ready` (G4 opt-in anonymous)
+- Least-privilege RBAC (`pods/exec` create **and** get), default-deny NetworkPolicies
+- OpenBao + Zitadel + External Secrets Operator in-cluster; PostgreSQL via CNPG in production
+- Validation on the k3s rig (`develapp-k8s-testkit`), then 3x Talos (org decision #9)
 
 ## 📱 Plugin Demo
 
@@ -276,6 +293,7 @@ public class MyEventHandler : IEventHandler<InvoiceCreatedEvent>
 - ✅ **Testing**: Unit tests plus host integration tests for readiness and correlation IDs
 - ✅ **Operational Baseline**: Health/live and readiness probes with correlation ID propagation
 - ✅ **Plugin Data Modules**: PostgreSQL schema-per-plugin persistence and EF-model JSON Schema generation (SharedKernel 1.1.0, `ISchemaProvider`)
+- ✅ **Kubernetes Topology**: container image, Helm chart + kustomize infra, G4 opt-in anonymous probes, least-privilege RBAC, default-deny NetworkPolicies, OpenBao/Zitadel/ESO in-cluster (M13, TDS v2.0 §4.11)
 - 🔄 **In Development**: Additional business functionality and plugins
 
 ## 🎯 Next Steps

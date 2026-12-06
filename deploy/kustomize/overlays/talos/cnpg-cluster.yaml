@@ -1,0 +1,16 @@
+# Production PostgreSQL via CloudNativePG (TDS v2.0 §4.11). Requires the CNPG
+# operator on the cluster:
+#   helm repo add cnpg https://cloudnative-pg.github.io/charts
+#   helm install cnpg cnpg/cloudnative-pg -n cnpg-system --create-namespace
+#   (operator chart 0.29.2 line as of 2026-12; pin the current chart version)
+# The application points at the rw service: erplight-pg-rw.erplight.svc.cluster.local:5432
+# (set in the erplight chart values: connectionString template filled from OpenBao).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: erplight-pg
+  namespace: erplight
+spec:
+  instances: 3
+  storage:
+    size: 20Gi
