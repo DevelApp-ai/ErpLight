@@ -29,12 +29,6 @@ env:
 jobs:
   build-and-test:
     runs-on: ${{ matrix.os }}
-    # TEMP (M12 PR #40 diagnostics lane; revert before merge): the job may
-    # post failing-test names as a PR comment when Actions logs are not
-    # readable from the sandbox.
-    permissions:
-      contents: read
-      pull-requests: write
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -55,75 +49,7 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      # TEMP (M12 PR #40 diagnostics lane; revert before merge): tee the
-      # console and write TRX so failures can be reported as a PR comment.
-      shell: bash
-      run: |
-        set -o pipefail
-        dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx" 2>&1 | tee test-output.log
-
-    - name: TEMP diagnostics - report failing tests as PR comment
-      # TEMP (M12 PR #40 diagnostics lane; revert before merge). Extracts
-      # failed test names from the TRX files (or falls back to the teed
-      # console tail when the test host crashed before writing TRX) and
-      # posts them as a PR comment from the ubuntu leg.
-      if: failure() && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-        PR_NUMBER: ${{ github.event.pull_request.number }}
-      run: |
-        set -euo pipefail
-        python3 - <<'PY' > failed-tests.md
-        import glob
-        import os
-        import xml.etree.ElementTree as ET
-
-        print("### TEMP diagnostics (M12, run env: ubuntu) - failing tests")
-        found = False
-        for trx in glob.glob("**/*.trx", recursive=True):
-            if "/obj/" in trx.replace("\\", "/") or "/bin/" in trx.replace("\\", "/"):
-                continue
-            try:
-                root = ET.parse(trx).getroot()
-            except Exception:
-                continue
-            for elem in root.iter():
-                if elem.tag.split("}")[-1] != "UnitTestResult":
-                    continue
-                if elem.get("outcome") != "Failed":
-                    continue
-                found = True
-                name = elem.get("testName", "?")
-                message = ""
-                stack = ""
-                for child in elem.iter():
-                    local = child.tag.split("}")[-1]
-                    if local == "Message" and child.text and not message:
-                        message = " ".join(child.text.strip().split())[:500]
-                    elif local == "StackTrace" and child.text and not stack:
-                        stack = "\n".join(child.text.strip().splitlines()[:12])
-                print(f"- **{name}**")
-                if message:
-                    print(f"  - `{message}`")
-                if stack:
-                    print("  - ```")
-                    for line in stack.splitlines():
-                        print(f"    {line.strip()}")
-                    print("  - ```")
-                print(f"  - source: {os.path.basename(trx)}")
-        if not found:
-            print("(no failed UnitTestResult entries were parsed from the TRX files)")
-        PY
-        if ! grep -q '^- \*\*' failed-tests.md; then
-          {
-            echo "Console tail of the Run tests step:"
-            echo '```'
-            tail -n 80 test-output.log || true
-            echo '```'
-          } >> failed-tests.md
-        fi
-        gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file failed-tests.md
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
