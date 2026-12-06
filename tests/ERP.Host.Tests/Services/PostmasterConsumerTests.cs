@@ -92,7 +92,7 @@ public class PostmasterConsumerTests
         var service = new PostmasterConsumerService(
             options,
             connection,
-            provider,
+            provider.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<PostmasterConsumerService>.Instance);
         return (service, connection, provider);
     }
