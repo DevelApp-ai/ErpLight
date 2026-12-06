@@ -1,0 +1,12 @@
+# Talos production overlay (org decision #9: three Talos clusters in
+# production): PostgreSQL via CloudNativePG, Zitadel on TLS, digest-pinned
+# application images. OpenBao runs in HA via the upstream OpenBao Helm chart
+# (Shamir 3-of-5 + audit device) - the base dev-mode StatefulSet is NOT for
+# production.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - cnpg-cluster.yaml
+patches:
+  - path: patch-zitadel-tls.yaml

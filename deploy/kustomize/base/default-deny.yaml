@@ -1,0 +1,14 @@
+# Namespace-wide default-deny (TDS v2.0 §4.2/§4.11): every allow is explicit.
+# Workload-tier allows render from the Helm chart; infra-tier allows live in
+# infra-netpols.yaml. k3s exempts node->pod kubelet probe traffic from policy
+# enforcement, so health/readiness probes keep working under default-deny.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: erplight
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

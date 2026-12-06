@@ -1,0 +1,110 @@
+# ErpLight Kubernetes deployment (M13, TDS v2.0 §4.11)
+
+Two-layer packaging (CSA pattern, TDS §4.11):
+
+| Layer | Location | Contents |
+| --- | --- | --- |
+| Application tier | `helm/erplight/` | Helm chart: ERP.Host Deployment + Service, probes, RBAC, workload NetworkPolicy, plugins PVC, optional ESO ExternalSecret |
+| Infra tier | `kustomize/` | Namespace, namespace-wide default-deny, OpenBao, ESO SecretStore, Zitadel; PostgreSQL per overlay (k3s StatefulSet vs Talos CNPG) |
+
+CI gates both layers statically on every push/PR: `helm lint`, `helm
+template` (default values), and `kubectl kustomize` on both overlays.
+**Live validation runs on Lars's k3s rig via develapp-k8s-testkit** (queue
+item filed in DevelApp-Repo-LocalWork, label `Postponed` until the rig work
+resumes), then on the three Talos production clusters (org decision #9).
+
+## Topology (TDS §4.11)
+
+- **Image**: `ghcr.io/develapp-ai/erplight-host:v{version}` cut by the CI
+  image lane on main pushes and releases; the version is the SharedKernel
+  package version. `:latest` is never rendered; production pins digests
+  (`image.digest` in the chart).
+- **ERP.Host**: non-root container (UID 1654 `app`), port 8080, plugins
+  PVC-mounted at `/app/plugins` (never baked into the image), DSN template
+  with `{placeholder}` tokens filled from OpenBao at startup.
+- **Probes (G4)**: `/health/live` is DB-free (process + plugin loader),
+  `/health/ready` gates on the database + plugin system. Anonymous access is
+  opt-in default-off at the application level; the Deployment sets
+  `ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES=true` for kubelet probes.
+- **RBAC (least privilege, no wildcards)**: pods `create/get/list`,
+  `pods/exec` `create` AND `get` (kubernetes#78741: the WebSocket exec
+  handshake is an HTTP GET), jobs CRUD for batch/integration plugin runs.
+- **NetworkPolicies**: namespace-wide default-deny; explicit allows only
+  (apps → openbao:8200, apps → zitadel:8080, app → PostgreSQL, app →
+  Kubernetes API, DNS). k3s exempts node→pod kubelet probe traffic from
+  enforcement.
+- **In-cluster infra**: OpenBao (upstream image), Zitadel v4 (unmodified
+  upstream image, org decision #70), External Secrets Operator, PostgreSQL
+  (CNPG in production). Harbormaster lands with M14 (#26).
+
+## Rig flow (k3s)
+
+```bash
+# 0. Infra layer
+kubectl apply -k deploy/kustomize/overlays/k3s
+
+# 1. Bootstrap secrets (dev-mode rig values; production comes from OpenBao)
+kubectl -n erplight create secret generic openbao-dev-root --from-literal=token=<rig-token>
+kubectl -n erplight create secret generic erplight-postgres --from-literal=password=<rig-password>
+kubectl -n erplight create secret generic zitadel-masterkey --from-literal=masterkey=<32-char-key>
+
+# 2. OpenBao: enable Kubernetes auth + roles (erplight-host, erplight-eso),
+#    write the KV data the host's DSN template reads:
+#    secret/erplight/host/db = {host, port, database, username, password}
+#    See "OpenBao bootstrap" below.
+
+# 3. Application tier
+helm install erplight deploy/helm/erplight -n erplight
+
+# 4. Stage plugins onto the PVC (module set per environment)
+kubectl -n erplight cp <plugin-folder> deploy/erplight-erplight-0:/app/plugins
+```
+
+### OpenBao bootstrap (rig)
+
+```bash
+# in the openbao pod, with BAO_DEV_ROOT_TOKEN set:
+bao auth enable kubernetes
+bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc
+bao write auth/kubernetes/role/erplight-host \
+  bound_service_account_names=erplight-erplight \
+  bound_service_account_namespaces=erplight \
+  policies=erplight-host token_ttl=1h
+bao policy write erplight-host - <<EOF
+path "secret/data/erplight/host/*" { capabilities = ["read"] }
+EOF
+bao kv put secret/erplight/host/db \
+  host=postgresql.erplight.svc.cluster.local port=5432 \
+  database=erplight username=erplight password=<rig-password>
+```
+
+The ESO role (`erplight-eso`) follows the same shape bound to the
+external-secrets controller service account; needed only when the chart's
+`externalSecret.enabled` is set for workloads without a native OpenBao
+client.
+
+### Verify
+
+```bash
+kubectl -n erplight rollout status deploy/erplight-erplight
+kubectl -n erplight exec deploy/erplight-erplight -- \
+  wget -qO- http://localhost:8080/health/live    # 200
+kubectl -n erplight exec deploy/erplight-erplight -- \
+  wget -qO- http://localhost:8080/health/ready  # 200 once plugins + DB up
+kubectl -n erplight get role erplight-erplight -o yaml   # RBAC verbs
+kubectl -n erplight get networkpolicy  # default-deny + allows
+# Anonymous probes from OUTSIDE the workload require the G4 opt-in: without
+# ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES the endpoints answer 401.
+```
+
+## Production flow (3x Talos)
+
+1. Install platform operators per cluster (pin current chart versions):
+   `ingress-nginx`, CloudNativePG (`cnpg/cloudnative-pg`), External Secrets
+   (`external-secrets/external-secrets --install-crds=true`), OpenBao HA via
+   the upstream chart (Shamir 3-of-5 + audit device).
+2. `kubectl apply -k deploy/kustomize/overlays/talos` (infra tier).
+3. `helm install erplight deploy/helm/erplight -n erplight -f prod-values.yaml`
+   with digest-pinned `image.digest`, Zitadel wired (`zitadel.enabled=true`),
+   ingress + TLS on, and the workload moves carrying
+   `KubeConfigPath`/`KubeContext` (PJR #19) for scheduled triggers.

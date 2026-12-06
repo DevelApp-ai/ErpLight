@@ -1,0 +1,127 @@
+# ERP.Host workload (TDS v2.0 §4.11, milestone M13).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "erplight.fullname" . }}
+  labels:
+    {{- include "erplight.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "erplight.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "erplight.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "erplight.serviceAccountName" . }}
+      # The workload needs its SA token for OpenBao Kubernetes auth (and for
+      # containerized plugin execution when that leg is enabled).
+      automountServiceAccountToken: true
+      securityContext:
+        # The image runs as the non-root 'app' user (UID 1654).
+        runAsNonRoot: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: erplight-host
+          image: {{ include "erplight.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            # PJR #21 lesson: always pin the absolute container plugin path.
+            - name: ERPLIGHT_PLUGIN_DIRECTORY
+              value: /app/plugins
+            # G4 opt-in for kubelet probes; the application default is off.
+            - name: ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES
+              value: {{ .Values.health.allowAnonymousProbes | quote }}
+            - name: Persistence__AutoMigrate
+              value: "true"
+            - name: Jobs__Enabled
+              value: {{ .Values.jobs.enabled | quote }}
+            - name: Outbox__AutoDispatch
+              value: {{ .Values.outbox.autoDispatch | quote }}
+            {{- if .Values.openbao.enabled }}
+            - name: OpenBao__Enabled
+              value: "true"
+            - name: OpenBao__Address
+              value: {{ .Values.openbao.address | quote }}
+            - name: OpenBao__KubernetesAuthRole
+              value: {{ .Values.openbao.kubernetesAuthRole | quote }}
+            - name: OpenBao__KvMount
+              value: {{ .Values.openbao.kvMount | quote }}
+            - name: OpenBao__PathPrefix
+              value: {{ .Values.openbao.pathPrefix | quote }}
+            # DSN template with {placeholder} tokens; the host fills it from
+            # the OpenBao secret erplight/<workload>/db at startup.
+            - name: ConnectionStrings__DefaultConnection
+              value: {{ .Values.connectionString.template | quote }}
+            {{- else if .Values.connectionString.existingSecret }}
+            - name: ConnectionStrings__DefaultConnection
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.connectionString.existingSecret }}
+                  key: {{ .Values.connectionString.existingSecretKey }}
+            {{- end }}
+            {{- if .Values.zitadel.enabled }}
+            - name: Zitadel__Authority
+              value: {{ .Values.zitadel.authority | quote }}
+            - name: Zitadel__InClusterAddress
+              value: {{ .Values.zitadel.inClusterAddress | quote }}
+            - name: Zitadel__ApiAudience
+              value: {{ .Values.zitadel.apiAudience | quote }}
+            - name: Zitadel__ProjectId
+              value: {{ .Values.zitadel.projectId | quote }}
+            {{- end }}
+          # Startup: DB-free liveness while startup migrations run
+          # (PJR #31-style retry budget: 30 x 5s = 150s).
+          startupProbe:
+            httpGet:
+              path: {{ .Values.health.probes.startup }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.health.probes.liveness }}
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.health.probes.readiness }}
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: plugins
+              mountPath: /app/plugins
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: plugins
+          {{- if .Values.plugins.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "erplight.fullname" . }}-plugins
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

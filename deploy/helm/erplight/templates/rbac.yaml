@@ -1,0 +1,40 @@
+{{- if .Values.rbac.create }}
+# Least-privilege RBAC for containerized plugin execution (TDS v2.0 §4.11,
+# milestone M13). Deliberately no wildcards:
+#   - pods: create/get/list (plugin pods created by the RPCF
+#     Containerized.Kubernetes orchestrator)
+#   - pods/exec: create AND get - the WebSocket exec handshake is an HTTP GET
+#     (kubernetes#78741; the rig caught the missing "get" before)
+#   - jobs: full CRUD for batch/integration plugin runs
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "erplight.fullname" . }}
+  labels:
+    {{- include "erplight.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "erplight.fullname" . }}
+  labels:
+    {{- include "erplight.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "erplight.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "erplight.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

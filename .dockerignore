@@ -1,0 +1,6 @@
+# Only the CI-produced publish layout enters the build context; the Dockerfile
+# itself is passed via -f and is not part of the context. Source, tests, docs
+# and deploy manifests never end up in image layers.
+*
+!publish
+!publish/**

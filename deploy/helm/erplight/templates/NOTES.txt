@@ -1,0 +1,18 @@
+ErpLight host deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Application tier (this chart):
+  Service:   {{ include "erplight.fullname" . }}:{{ .Values.service.port }}
+  Probes:    liveness {{ .Values.health.probes.liveness }} / readiness {{ .Values.health.probes.readiness }}
+             (anonymous kubelet probes {{ if .Values.health.allowAnonymousProbes }}ENABLED via G4 opt-in{{ else }}DISABLED (G4 default) - pods will fail probes unless the opt-in is set{{ end }})
+  RBAC:      least privilege (pods create/get/list, pods/exec create+get, jobs CRUD)
+  Plugins:   PVC {{ include "erplight.fullname" . }}-plugins mounted at /app/plugins - stage plugins there (never baked into the image).
+
+Infra tier (deploy/kustomize):
+  Namespace: erplight (default-deny NetworkPolicies)
+  OpenBao:   {{ .Values.openbao.address }} (Kubernetes-auth role "{{ .Values.openbao.kubernetesAuthRole }}")
+  Secrets:   DSN template with {placeholder} tokens filled from erplight/host/db
+
+Verify:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "erplight.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "erplight.fullname" . }} -- wget -qO- http://localhost:8080/health/live
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "erplight.fullname" . }} -- wget -qO- http://localhost:8080/health/ready

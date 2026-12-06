@@ -10,6 +10,11 @@ name: CI/CD Pipeline
 # (#73: stable-only there). On a main push the publish job cuts the GitHub
 # Release (tag v{version}) itself; on a release event the release already
 # exists. PR builds never sign.
+#
+# M13 (TDS v2.0 §4.11) adds the deploy tree (Helm chart + kustomize overlays)
+# to CI: a lint lane (helm lint/template + kustomize build on every trigger)
+# and an image lane that publishes ghcr.io/develapp-ai/erplight-host:v{version}
+# on main pushes and releases (:latest is never rendered; PRs build only).
 
 on:
   push:
@@ -84,6 +89,97 @@ jobs:
           # Unix/Linux/macOS: Use timeout command
           timeout 60s dotnet run --configuration Release --no-build || echo "Demo completed or timed out safely"
         fi
+
+  deploy-lint:
+    # M13 (TDS v2.0 §4.11): the Helm chart must lint and render with default
+    # values, and both kustomize overlays must build, on every trigger. This
+    # lane is the static gate for the deploy tree; live validation runs on
+    # Lars's k3s rig via develapp-k8s-testkit.
+    name: Deploy manifests lint (helm + kustomize)
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup Helm
+      uses: azure/setup-helm@v4
+
+    - name: Helm lint
+      run: helm lint deploy/helm/erplight
+
+    - name: Helm template (default values must render)
+      run: helm template erplight deploy/helm/erplight > /dev/null
+
+    - name: Kustomize build (k3s rig overlay)
+      run: kubectl kustomize deploy/kustomize/overlays/k3s > /dev/null
+
+    - name: Kustomize build (Talos prod overlay)
+      run: kubectl kustomize deploy/kustomize/overlays/talos > /dev/null
+
+  image:
+    # M13 (TDS v2.0 §4.11): container image for the host, cut as
+    # ghcr.io/develapp-ai/erplight-host:v{version} where {version} is the
+    # SharedKernel package version - the same version source as the release
+    # pipeline. Digest-pin discipline per the TDS: :latest is never rendered.
+    # PRs build the image (no push) so the Dockerfile cannot rot silently.
+    name: Container image (ghcr.io/develapp-ai/erplight-host)
+    runs-on: ubuntu-latest
+    needs: [build-and-test, deploy-lint]
+    if: github.event_name == 'pull_request' || github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Publish ERP.Host (container layout)
+      run: dotnet publish src/ERP.Host/ERP.Host.csproj --configuration Release --output publish/container
+
+    - name: Determine version
+      # Same trick as the publish job: the csprojs pin their own versions, so
+      # read the version from the SharedKernel nupkg filename.
+      if: github.event_name != 'pull_request'
+      shell: bash
+      run: |
+        dotnet pack src/ERP.SharedKernel/ERP.SharedKernel.csproj --configuration Release --output ./version-probe
+        VERSION=$(basename "$(ls version-probe/DevelApp.ErpLight.SharedKernel*.nupkg | head -n1)" | awk -F. '{print $(NF-3)"."$(NF-2)"."$(NF-1)}')
+        if [ -z "$VERSION" ]; then
+          echo "::error::Could not derive the package version from the nupkg filename."
+          exit 1
+        fi
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Image tag: v$VERSION"
+
+    - name: Build image (PRs build only, never push)
+      if: github.event_name == 'pull_request'
+      run: docker build -f ./Dockerfile -t erplight-host:pr-check .
+
+    - name: Login to GHCR
+      if: github.event_name != 'pull_request'
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build and push image
+      # Taskhandler lesson: `with:` inputs are not shell-expanded - reference
+      # the env var through the expression syntax, not a shell variable.
+      if: github.event_name != 'pull_request'
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        file: ./Dockerfile
+        push: true
+        tags: ghcr.io/develapp-ai/erplight-host:v${{ env.VERSION }}
 
   package:
     needs: build-and-test

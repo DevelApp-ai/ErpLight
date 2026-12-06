@@ -10,6 +10,8 @@ The project uses GitHub Actions for continuous integration and deployment:
 - ✅ **Multi-platform builds**: Ubuntu, Windows, macOS
 - ✅ **Automated testing**: 21 tests across 6 test projects
 - ✅ **NuGet packaging**: Automatic package creation
+- ✅ **Container image**: `ghcr.io/develapp-ai/erplight-host:v{version}` on main pushes and releases (M13)
+- ✅ **Deploy manifest lint**: `helm lint`/`helm template` + `kubectl kustomize` on every trigger (M13)
 - ✅ **Code coverage**: CodeCov integration
 - ✅ **Release automation**: Auto-publish on GitHub releases
 
@@ -21,7 +23,15 @@ The project uses GitHub Actions for continuous integration and deployment:
    - Run all unit tests
    - Generate code coverage reports
 
-2. **Package** (Ubuntu only)
+2. **Deploy Manifest Lint** (parallel with the matrix)
+   - `helm lint` + `helm template` on the erplight chart
+   - `kubectl kustomize` on the k3s and Talos overlays
+
+3. **Container Image** (after build+test)
+   - PRs: build the image, never push
+   - Main pushes/releases: publish `ghcr.io/develapp-ai/erplight-host:v{version}` (SharedKernel package version; `:latest` is never rendered)
+
+4. **Package** (Ubuntu only)
    - Create NuGet packages for all plugins
    - Upload packages as build artifacts
    - Publish to NuGet.org on releases
@@ -131,12 +141,46 @@ dotnet build --no-restore
 
 ## 🚀 Deployment Strategies
 
-### Docker Deployment
-```dockerfile
-FROM mcr.microsoft.com/dotnet/aspnet:8.0
-COPY . /app
-WORKDIR /app
-ENTRYPOINT ["dotnet", "ERP.Host.dll"]
+### Kubernetes Deployment (M13, TDS v2.0 §4.11)
+
+The production deployment path is the container image plus the two-layer
+packaging in [`deploy/`](../deploy/):
+
+- **Image**: `ghcr.io/develapp-ai/erplight-host:v{version}` — non-root
+  container (UID 1654 `app`), port 8080, plugins PVC-mounted at
+  `/app/plugins`, never baked into the image. Built from the prebuilt
+  framework-dependent publish layout (no SDK or NuGet credentials inside the
+  image layers).
+- **Application tier**: Helm chart `deploy/helm/erplight` — Deployment,
+  Service, startup/liveness/readiness probes, least-privilege RBAC
+  (pods `create/get/list`, `pods/exec` `create`+`get`, jobs CRUD; no
+  wildcards), default-deny workload NetworkPolicy with explicit allows,
+  optional Zitadel wiring and ESO ExternalSecret.
+- **Infra tier**: kustomize tree `deploy/kustomize` — namespace, namespace-wide
+  default-deny, OpenBao, ESO SecretStore, Zitadel (unmodified upstream image);
+  PostgreSQL per overlay (k3s StatefulSet on the rig, CloudNativePG on Talos).
+- **Health probes (G4)**: `/health/live` is DB-free, `/health/ready` gates on
+  the database + plugin system, `/health` keeps the aggregate view. Anonymous
+  access is opt-in default-off (`ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` /
+  `Health:AllowAnonymousProbes`); the Deployment sets the opt-in so kubelet
+  probes work.
+- **Environments**: the k3s rig (`develapp-k8s-testkit`) for dev/CI
+  validation, then the three Talos production clusters (org decision #9).
+
+See [`deploy/README.md`](../deploy/README.md) for the full rig and
+production flows.
+
+### Docker Deployment (local/manual)
+
+The repository `Dockerfile` assembles the image from a prebuilt publish
+layout (the same pattern the CI image lane uses):
+
+```bash
+dotnet publish src/ERP.Host/ERP.Host.csproj -c Release -o publish/container
+docker build -f ./Dockerfile -t erplight-host:local .
+docker run --rm -p 8080:8080 \
+  -e ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES=true \
+  erplight-host:local
 ```
 
 ### NuGet-based Deployment

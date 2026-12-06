@@ -1,0 +1,19 @@
+{{- if .Values.plugins.persistence.enabled }}
+# Plugins PVC (TDS v2.0 §4.11): plugins are staged at deploy time (never baked
+# into the image), so module sets vary per environment without image rebuilds.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "erplight.fullname" . }}-plugins
+  labels:
+    {{- include "erplight.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.plugins.persistence.size }}
+  {{- with .Values.plugins.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}
