@@ -127,8 +127,10 @@ public class JobDispatcher : BackgroundService
             .FirstOrDefault(executor => Matches(executor, job.JobExecutor));
         if (executor is null)
         {
-            const string error = "No IJobExecutor registered for '{Executor}'";
-            await store.MarkOutcomeAsync(job, false, null, string.Format(error, job.JobExecutor), TimeSpan.Zero, cancellationToken);
+            // The recorded message uses interpolation, not string.Format:
+            // '{Executor}' is a display placeholder, not a format item.
+            var message = $"No IJobExecutor registered for '{job.JobExecutor}'";
+            await store.MarkOutcomeAsync(job, false, null, message, TimeSpan.Zero, cancellationToken);
             _logger.LogWarning("Jobs: no executor registered for '{Executor}' (job {JobId})", job.JobExecutor, job.JobId);
             return;
         }

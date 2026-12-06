@@ -161,17 +161,23 @@ builder.Services.AddErpLightOutbox(options => options.AutoDispatch = outboxAutoD
 // PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
 // drives cron/interval schedules whose fires emit pending Job rows via
 // QuartzEmissionJob. Enabled follows the outbox convention: off in
-// Development and tests unless explicitly enabled, on elsewhere.
+// Development and tests unless explicitly enabled, on elsewhere. The
+// Quartz runtime is only wired when jobs are enabled so test hosts keep
+// the pre-M12 service shape (Quartz's scheduler registry is
+// process-global, which collides across sequentially built test hosts).
 var jobsEnabled = builder.Configuration.GetValue<bool?>("Jobs:Enabled")
     ?? !builder.Environment.IsDevelopment();
 builder.Services.AddDbContext<JobDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddOptions<JobsOptions>().Bind(builder.Configuration.GetSection(JobsOptions.SectionName));
 builder.Services.AddErpLightJobs(options => options.Enabled = jobsEnabled);
-builder.Services.AddQuartz();
-builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = false);
-builder.Services.AddSingleton<QuartzJobScheduler>();
-builder.Services.AddSingleton<IHostedService>(serviceProvider =>
-    serviceProvider.GetRequiredService<QuartzJobScheduler>());
+if (jobsEnabled)
+{
+    builder.Services.AddQuartz();
+    builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = false);
+    builder.Services.AddSingleton<QuartzJobScheduler>();
+    builder.Services.AddSingleton<IHostedService>(serviceProvider =>
+        serviceProvider.GetRequiredService<QuartzJobScheduler>());
+}
 
 // Postmaster transport (TDS v2.0 §4.6 leg 3, milestone M12), strictly
 // opt-in: when enabled and configured, dispatched integration events are

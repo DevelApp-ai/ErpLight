@@ -13,7 +13,7 @@ namespace ERP.SharedKernel.Tests.Events;
 /// </summary>
 public class EventBusTests
 {
-    private sealed class InvoiceIssuedTestEvent : IntegrationEvent
+    private sealed class EventBusInvoiceIssuedEvent : IntegrationEvent
     {
         public string InvoiceNumber { get; init; } = string.Empty;
     }
@@ -80,7 +80,7 @@ public class EventBusTests
         // Arrange
         var (provider, publisher, bus) = Build();
         var eventBus = provider.GetRequiredService<IEventBus>();
-        var integrationEvent = new InvoiceIssuedTestEvent
+        var integrationEvent = new EventBusInvoiceIssuedEvent
         {
             InvoiceNumber = "INV-101",
             CorrelationId = "corr-m12",
@@ -107,6 +107,6 @@ public class EventBusTests
         var eventBus = provider.GetRequiredService<IEventBus>();
         Assert.IsType<EventBus>(eventBus);
         await eventBus.PublishAsync(new TestDomainEvent());
-        await eventBus.PublishAsync(new InvoiceIssuedTestEvent());
+        await eventBus.PublishAsync(new EventBusInvoiceIssuedEvent());
     }
 }

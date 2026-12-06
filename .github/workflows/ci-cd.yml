@@ -96,13 +96,21 @@ jobs:
                 found = True
                 name = elem.get("testName", "?")
                 message = ""
+                stack = ""
                 for child in elem.iter():
-                    if child.tag.split("}")[-1] == "Message" and child.text:
+                    local = child.tag.split("}")[-1]
+                    if local == "Message" and child.text and not message:
                         message = " ".join(child.text.strip().split())[:500]
-                        break
+                    elif local == "StackTrace" and child.text and not stack:
+                        stack = "\n".join(child.text.strip().splitlines()[:12])
                 print(f"- **{name}**")
                 if message:
                     print(f"  - `{message}`")
+                if stack:
+                    print("  - ```")
+                    for line in stack.splitlines():
+                        print(f"    {line.strip()}")
+                    print("  - ```")
                 print(f"  - source: {os.path.basename(trx)}")
         if not found:
             print("(no failed UnitTestResult entries were parsed from the TRX files)")

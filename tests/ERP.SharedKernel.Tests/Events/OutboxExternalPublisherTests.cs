@@ -15,16 +15,16 @@ namespace ERP.SharedKernel.Tests.Events;
 /// </summary>
 public class OutboxExternalPublisherTests
 {
-    private sealed class InvoiceIssuedTestEvent : IntegrationEvent
+    private sealed class ExternalPublisherInvoiceIssuedEvent : IntegrationEvent
     {
         public string InvoiceNumber { get; init; } = string.Empty;
     }
 
-    private sealed class RecordingHandler : IIntegrationEventHandler<InvoiceIssuedTestEvent>
+    private sealed class RecordingHandler : IIntegrationEventHandler<ExternalPublisherInvoiceIssuedEvent>
     {
-        public List<InvoiceIssuedTestEvent> Handled { get; } = new();
+        public List<ExternalPublisherInvoiceIssuedEvent> Handled { get; } = new();
 
-        public Task HandleAsync(InvoiceIssuedTestEvent integrationEvent, CancellationToken cancellationToken = default)
+        public Task HandleAsync(ExternalPublisherInvoiceIssuedEvent integrationEvent, CancellationToken cancellationToken = default)
         {
             Handled.Add(integrationEvent);
             return Task.CompletedTask;
@@ -98,7 +98,7 @@ public class OutboxExternalPublisherTests
         services.AddSingleton<IOutboxStore>(store);
         if (registerHandler)
         {
-            services.AddSingleton<IIntegrationEventHandler<InvoiceIssuedTestEvent>>(new RecordingHandler());
+            services.AddSingleton<IIntegrationEventHandler<ExternalPublisherInvoiceIssuedEvent>>(new RecordingHandler());
         }
 
         registerExternal?.Invoke(services);
@@ -108,7 +108,7 @@ public class OutboxExternalPublisherTests
 
         var provider = services.BuildServiceProvider();
         var bus = provider.GetRequiredService<IIntegrationEventBus>();
-        await bus.PublishAsync(new InvoiceIssuedTestEvent
+        await bus.PublishAsync(new ExternalPublisherInvoiceIssuedEvent
         {
             InvoiceNumber = "INV-M12",
             CorrelationId = "corr-m12",
@@ -130,7 +130,7 @@ public class OutboxExternalPublisherTests
         // Assert: the external publisher received the deserialized event
         // with the same identity as the outbox row.
         var published = Assert.Single(publisher.Published);
-        Assert.Equal("INV-M12", ((InvoiceIssuedTestEvent)published).InvoiceNumber);
+        Assert.Equal("INV-M12", ((ExternalPublisherInvoiceIssuedEvent)published).InvoiceNumber);
         Assert.Equal("corr-m12", published.CorrelationId);
         Assert.Equal(store.Enqueued[0].Id, published.EventId);
         Assert.Equal(store.Enqueued[0].Id, Assert.Single(store.Dispatched));

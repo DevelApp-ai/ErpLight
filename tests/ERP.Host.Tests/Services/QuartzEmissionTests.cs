@@ -52,8 +52,9 @@ public class QuartzEmissionTests
         // Act
         var detail = QuartzJobScheduler.BuildJobDetail(schedule);
 
-        // Assert
-        Assert.Null(detail.JobDataMap.GetString(QuartzEmissionJob.JobDataKey));
+        // Assert: Quartz's JobDataMap.GetString throws on a missing key, so
+        // absence is asserted through ContainsKey.
+        Assert.False(detail.JobDataMap.ContainsKey(QuartzEmissionJob.JobDataKey));
         Assert.Equal("interval:900s", detail.JobDataMap.GetString(QuartzEmissionJob.TriggerExpressionKey));
     }
 

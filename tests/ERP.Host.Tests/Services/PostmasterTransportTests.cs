@@ -138,8 +138,10 @@ public class PostmasterTransportTests
 
         // Assert
         var (request, _) = Assert.Single(handler.Requests);
+        // AbsoluteUri keeps the percent-encoding; Uri.ToString() unescapes
+        // %20 back to a space.
         Assert.Equal(
             "https://postmaster.test/rt/notify/group/erp%20light%2Fevents",
-            request.RequestUri!.ToString());
+            request.RequestUri!.AbsoluteUri);
     }
 }
