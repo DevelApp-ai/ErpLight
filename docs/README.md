@@ -20,6 +20,42 @@ ErpLight is built using a modular monolith pattern with the following key compon
 2. **Shared Kernel** - Common contracts and interfaces for plugin communication
 3. **Plugin Modules** - Self-contained business capability modules (Finance, Inventory, etc.), developed in [ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)
 
+## Event Bus (M12, TDS v2.0 §4.6)
+
+`IEventBus` (SharedKernel) is the single publish facade over the three transport legs:
+
+1. **In-process leg** — `IEventPublisher` (domain events to registered in-process handlers).
+2. **Outbox leg** — `OutboxEventBus` persists integration events in the PostgreSQL outbox schema; the background `OutboxDispatcher` delivers them to in-process `IIntegrationEventHandler<T>` handlers.
+3. **Postmaster transport** — after the in-process handlers, the dispatcher hands every integration event to the registered `IOutboxExternalPublisher` adapters. The host's `PostmasterTransport` (opt-in via the `Postmaster` config section) publishes events to Postmaster service-to-group messages (`POST /rt/notify/group/{group}`), persisting them for offline consumers and fanning out to connected SignalR clients. A background consumer holds the hub connection open and routes inbound messages to plugin `IPostmasterMessageProcessor`s by message type.
+
+Message convention: the Postmaster `Metadata` field carries `{"messageType":"...","correlationId":"..."}`; the event/message JSON travels in `Content`; the correlation id also rides the `X-Correlation-ID` header. Delivery is at-least-once — adapters and processors must be idempotent.
+
+## Timed Jobs — PluginJobRunner alignment (M12, TDS v2.0 §4.7)
+
+Per org decision #89 the timed-job substrate mirrors the blessed PluginJobRunner contract (v1.0.13): `IJobExecutor` (sync `ExecuteJob` returning status/data/error), the blessed `IJobExecutionContext`, Job rows in the `jobs` schema (job data, schedule metadata, next/last fire times), and the `DevelApp.PluginJobRunner` OpenTelemetry activity source with the `pjr.job.*` tags — a job emitted by one host and executed by another links into one trace. ErpLight hosts on net8.0 and adopts the contract shape (the Taskhandler pattern) rather than referencing PJR's net10.0 packages; ErpLight's job ledger is its own per-host job source.
+
+Flow: Quartz.NET cron/interval schedules (the `Jobs:Schedules` config) fire `QuartzEmissionJob`, which emits one pending Job row per fire; the SharedKernel `JobDispatcher` claims pending rows and executes them through the `IJobExecutor` implementations the plugins registered. Executed failures are recorded on the row; the schedule emits the next run.
+
+```json
+"Jobs": {
+  "Schedules": [
+    {
+      "Name": "dunning-nightly",
+      "JobExecutor": "FinanceDunning",
+      "CronExpression": "0 0 2 * * ?",
+      "JobData": "{\"level\":1}"
+    },
+    {
+      "Name": "reorder-point",
+      "JobExecutor": "InventoryReorderPoint",
+      "IntervalSeconds": 900
+    }
+  ]
+}
+```
+
+`Jobs:Enabled` follows the outbox convention: on outside Development, off in Development and tests unless set explicitly. The optional `KubernetesJobExecutor` (PJR #19, idempotent `batch/v1` Jobs off Quartz schedules) is an opt-in, default-off executor on the PJR side (org G4) — ErpLight only records the seam; no K8s executor ships here.
+
 ## Project Structure
 
 ```
