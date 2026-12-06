@@ -1,0 +1,12 @@
+apiVersion: v2
+name: erplight
+description: |
+  ErpLight application tier (TDS v2.0 §4.11, milestone M13): the ERP.Host
+  plugin host as a Kubernetes workload with G4 opt-in anonymous health
+  probes, least-privilege RBAC for containerized plugin execution,
+  default-deny NetworkPolicies with explicit allows, optional Zitadel
+  identity wiring, and an optional External Secrets Operator sync from
+  OpenBao.
+type: application
+version: 0.1.0
+appVersion: "v1.4.0"

@@ -1,0 +1,152 @@
+# Default values for the erplight chart (TDS v2.0 §4.11, milestone M13).
+#
+# Layering (CSA two-layer pattern): this chart carries the APPLICATION tier;
+# the infra tier (namespace, default-deny, PostgreSQL, OpenBao, Zitadel, ESO
+# SecretStore) lives in deploy/kustomize. Production (Talos) pins release
+# digests (image.digest); :latest is never rendered anywhere.
+
+image:
+  repository: ghcr.io/develapp-ai/erplight-host
+  # Follows the SharedKernel package version cut by the CI image lane.
+  tag: "v1.4.0"
+  # Digest pin wins over tag when set (TDS digest-pin discipline).
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  # The workload identity: OpenBao Kubernetes-auth subject and RBAC subject.
+  create: true
+  name: ""
+
+rbac:
+  # Least privilege for containerized plugin execution (TDS §4.11):
+  # pods create/get/list, pods/exec create AND get (kubernetes#78741: the
+  # WebSocket exec handshake is an HTTP GET), jobs CRUD for batch plugins.
+  # No wildcards.
+  create: true
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  # ingress-nginx is the sole public entry (TDS §4.2); disabled on the rig.
+  enabled: false
+  className: nginx
+  hosts: []
+  #  - host: erplight.example.org
+  #    paths:
+  #      - path: /
+  #        pathType: Prefix
+  tls: []
+  #  - secretName: erplight-tls
+  #    hosts:
+  #      - erplight.example.org
+
+plugins:
+  persistence:
+    # Plugins are staged onto a PVC mounted at /app/plugins (never baked into
+    # the image) so module sets vary per environment without image rebuilds.
+    enabled: true
+    storageClass: ""
+    size: 1Gi
+
+health:
+  # G4 opt-in, set here at the workload level so kubelet probes work; the
+  # application default is OFF (anonymous probes require authentication).
+  allowAnonymousProbes: true
+  probes:
+    liveness: /health/live
+    readiness: /health/ready
+    startup: /health/live
+
+openbao:
+  # In-cluster secrets (TDS §4.2): the host logs in with its Kubernetes
+  # service-account token and fills the DSN template's {placeholder} tokens
+  # from erplight/host/db. Disable to mount a finished connection string from
+  # an existing Secret (connectionString.existingSecret) instead.
+  enabled: true
+  address: "http://openbao:8200"
+  kubernetesAuthRole: "erplight-host"
+  kvMount: "secret"
+  pathPrefix: "erplight"
+
+connectionString:
+  # Template with {placeholder} tokens (OpenBaoSecrets.FillPlaceholders).
+  template: "Host={host};Port={port};Database={database};Username={username};Password={password}"
+  # Used when openbao.enabled=false.
+  existingSecret: ""
+  existingSecretKey: "connection-string"
+
+zitadel:
+  # Optional in-cluster identity backend (TDS §4.2); when disabled the host
+  # runs the local JWT scheme (rig default until the SPA login lands).
+  enabled: false
+  authority: ""
+  inClusterAddress: ""
+  apiAudience: ""
+  projectId: ""
+
+externalSecret:
+  # Optional ESO sync of the OpenBao KV data into a K8s Secret for workloads
+  # without a native OpenBao client (e.g. PJR's API key). Requires the ESO
+  # controller and the SecretStore from deploy/kustomize/base/secretstore.yaml.
+  enabled: false
+  refreshInterval: 1h
+  secretStoreName: "erplight-openbao"
+  path: "erplight/host/db"
+  secretName: "erplight-host-db"
+
+jobs:
+  # Timed jobs (TDS §4.7): enabled outside development by convention.
+  enabled: true
+
+outbox:
+  # Outbox auto-dispatch (TDS §4.6): enabled outside development by convention.
+  autoDispatch: true
+
+networkPolicy:
+  # Default-deny for the workload with explicit allows; the namespace-level
+  # default-deny lives in deploy/kustomize. k3s exempts node->pod kubelet
+  # probe traffic from policy enforcement, so no node CIDR allow is needed.
+  enabled: true
+  # Same-namespace traffic (Postmaster/PJR/rig helper pods) on the app port.
+  allowSameNamespace: true
+  # The ingress-nginx namespace for the public entry.
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  # Service CIDR of the cluster, for the Kubernetes API endpoint (containerized
+  # plugin execution creates pods/jobs). k3s default is 10.43.0.0/16; patch in
+  # the Talos overlay to the cluster's service CIDR.
+  apiServerCidr: "10.43.0.0/16"
+  postgres:
+    enabled: true
+    selector:
+      app.kubernetes.io/name: postgresql
+    port: 5432
+  openbao:
+    enabled: true
+    selector:
+      app.kubernetes.io/name: openbao
+    port: 8200
+  zitadel:
+    enabled: false
+    selector:
+      app.kubernetes.io/name: zitadel
+    port: 8080
+
+resources: {}
+  # limits:
+  #   cpu: 500m
+  #   memory: 1Gi
+  # requests:
+  #   cpu: 250m
+  #   memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
