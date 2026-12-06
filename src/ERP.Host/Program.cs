@@ -15,6 +15,7 @@ using ERP.SharedKernel.Events;
 using ERP.SharedKernel.Events.Outbox;
 using ERP.SharedKernel.Jobs;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
@@ -36,8 +37,14 @@ var postmasterOptions = builder.Configuration.GetSection(PostmasterOptions.Secti
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+// Health checks (TDS v2.0 §4.11, milestone M13): /health/live stays DB-free
+// (process + plugin loader), /health/ready gates on the database + plugin
+// system (+ the identity/secrets backends registered below when configured),
+// and /health keeps the aggregate view.
 builder.Services.AddHealthChecks()
-    .AddCheck<PluginSystemHealthCheck>("plugin_system_readiness", tags: new[] { "ready" });
+    .AddCheck<PluginSystemHealthCheck>("plugin_system_readiness", tags: new[] { "ready" })
+    .AddCheck<PluginLoaderHealthCheck>("plugin_loader", tags: new[] { "live" })
+    .AddCheck<DatabaseHealthCheck>("database", tags: new[] { "ready" });
 
 // Merged OpenAPI (TDS v2.0 §4.1, R3, milestone M9): a single document at
 // GET /swagger/v1/swagger.json covering the host and every contributed
@@ -207,7 +214,12 @@ builder.Services.AddLogging();
 // Initialize plugin system BEFORE building the app
 var tempServiceProvider = builder.Services.BuildServiceProvider();
 var pluginManager = tempServiceProvider.GetRequiredService<PluginManager>();
-var pluginsDirectory = Path.Combine(builder.Environment.ContentRootPath, "plugins");
+// Plugin directory (TDS v2.0 §4.11, milestone M13): the
+// ERPLIGHT_PLUGIN_DIRECTORY environment variable wins, then the
+// PluginSettings:Directory configuration key, then ./plugins relative to the
+// content root; the resolved path is always absolute (PluginJobRunner #21
+// lesson: relative plugin paths crashlooped containers in v1.0.4).
+var pluginsDirectory = PluginDirectoryResolver.Resolve(builder.Configuration, builder.Environment.ContentRootPath);
 await pluginManager.DiscoverAndLoadPluginsAsync(pluginsDirectory);
 
 // Configure plugin services BEFORE building the app
@@ -313,27 +325,43 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapHealthChecks("/health/live", new HealthCheckOptions
-{
-    Predicate = _ => false,
-    ResultStatusCodes =
-    {
-        [HealthStatus.Healthy] = StatusCodes.Status200OK,
-        [HealthStatus.Degraded] = StatusCodes.Status200OK,
-        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
-    }
-});
+// Health probe mapping (TDS v2.0 §4.11, R12, milestone M13): /health/live is
+// DB-free, /health/ready gates on the "ready"-tagged checks, and /health keeps
+// the aggregate view. Anonymous probe access is OPT-IN default-off (org G4
+// pattern, PluginJobRunner #18 fix v1.0.5): without the opt-in the endpoints
+// require authentication; the Kubernetes Deployment (deploy/helm/erplight)
+// sets ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES so kubelet probes work.
+var allowAnonymousHealthProbes =
+    IsTruthy(Environment.GetEnvironmentVariable("ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES"))
+    || builder.Configuration.GetValue<bool>("Health:AllowAnonymousProbes");
 
-app.MapHealthChecks("/health/ready", new HealthCheckOptions
+void MapClusterHealthEndpoint(string pattern, Func<HealthCheckRegistration, bool>? predicate)
 {
-    Predicate = check => check.Tags.Contains("ready"),
-    ResultStatusCodes =
+    var endpoint = app.MapHealthChecks(pattern, new HealthCheckOptions
     {
-        [HealthStatus.Healthy] = StatusCodes.Status200OK,
-        [HealthStatus.Degraded] = StatusCodes.Status200OK,
-        [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+        Predicate = predicate,
+        ResultStatusCodes =
+        {
+            [HealthStatus.Healthy] = StatusCodes.Status200OK,
+            [HealthStatus.Degraded] = StatusCodes.Status200OK,
+            [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+        }
+    });
+    if (!allowAnonymousHealthProbes)
+    {
+        endpoint.RequireAuthorization();
     }
-});
+}
+
+MapClusterHealthEndpoint("/health/live", _ => false);
+MapClusterHealthEndpoint("/health/ready", check => check.Tags.Contains("ready"));
+MapClusterHealthEndpoint("/health", null);
+
+// G4 helper: the anonymous probe exemption is explicit opt-in ("true"/"1"),
+// never a default.
+static bool IsTruthy(string? value) =>
+    value is not null &&
+    (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Trim().Equals("1"));
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
