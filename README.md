@@ -1,322 +1,196 @@
-# ErpLight - RuntimePluggableClassFactory 2.0.1 Demonstration
+# ErpLight
 
-ErpLight is a **comprehensive demonstration** of the [DevelApp.RuntimePluggableClassFactory 2.0.1](https://github.com/DevelApp-ai/RuntimePluggableClassFactory) NuGet package, showcasing dynamic plugin discovery and loading in enterprise applications. This modular ERP system demonstrates the **Modular Monolith** pattern with runtime plugin architecture using **.NET 8.0**.
+ErpLight is a **modular ERP platform** for .NET 8. A lean host shell assembles your
+business system from independent, separately released modules: you run only the
+modules you need, each module owns its PostgreSQL schema and its REST endpoints,
+and new capabilities arrive as new modules rather than as a rewrite of the core.
 
-## 🚀 RuntimePluggableClassFactory Features Demonstrated
+- **Website**: [erplight.org](https://erplight.org) (product and executive/CFO introduction)
+- **Documentation**: [docs.erplight.org](https://docs.erplight.org) (technical reference, rebuilt automatically from this repo and the plugin repo on every push to `main`)
+- **Plugin library**: [DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)
+- **Roadmap and status**: [issue #12, ErpLight expansion to productized ERP](https://github.com/DevelApp-ai/ErpLight/issues/12) (TDS v2.0, milestones M1-M14)
 
-This project serves as a **real-world example** of the RuntimePluggableClassFactory capabilities:
+## Modules
 
-### ✅ Key Features Showcased
-- **Dynamic Plugin Discovery**: Automatically finds plugin assemblies at runtime
-- **Type-Safe Loading**: Generic constraints ensure plugins implement required interfaces
-- **Rich Metadata Support**: Plugin versioning, descriptions, and namespace organization
-- **Error Handling**: Robust error reporting with event-driven monitoring
-- **Flexible Architecture**: Load plugins from directories, NuGet packages, or URLs
-- **Enterprise Integration**: Complete integration with ASP.NET Core and dependency injection
+Seven business modules ship today. Each is a self-contained NuGet package
+(`DevelApp.ErpLight.Plugin.<Name>`, published to GitHub Packages and NuGet.org,
+code-signed per org decisions #38/#73) with its own database schema, a JSON Schema
+provider for schema-driven forms, and REST endpoints behind a per-module
+authorization policy:
 
-### 📋 What You'll See
-1. **Plugin Factory Initialization** - Setting up the RuntimePluggableClassFactory
-2. **Dynamic Discovery** - Scanning directories for plugin assemblies
-3. **Metadata Analysis** - Rich plugin information with semantic versioning
-4. **Type-Safe Instantiation** - Creating plugin instances with interface constraints
-5. **Lifecycle Management** - Plugin initialization and shutdown workflows
-6. **Error Monitoring** - Event-driven error handling and recovery
+| Module | Package | Capability |
+| --- | --- | --- |
+| Party | `DevelApp.ErpLight.Plugin.Party` | customers, suppliers, contacts, relationships |
+| Products | `DevelApp.ErpLight.Plugin.Products` | catalog: categories, brands, specifications |
+| Orders | `DevelApp.ErpLight.Plugin.Orders` | sales and purchase order lifecycle, fulfilment |
+| Inventory | `DevelApp.ErpLight.Plugin.Inventory` | stock levels, shipment tracking, reorder-point alerts |
+| Finance | `DevelApp.ErpLight.Plugin.Finance` | invoicing, payments, reporting, dunning jobs |
+| HR | `DevelApp.ErpLight.Plugin.HR` | workforce records |
+| Projects | `DevelApp.ErpLight.Plugin.Projects` | projects, phases, activities |
 
-## 🎯 Quick Start - See RuntimePluggableClassFactory in Action
+Plugin sources, tests and per-plugin reference docs live in
+[DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin); the
+host consumes pinned plugin package versions at runtime.
 
-### 1. Run the Interactive Demo
+## Architecture
+
+### Host (`src/ERP.Host`)
+- ASP.NET Core 8: Blazor Server UI plus minimal APIs for the plugin-contributed endpoints
+- Merged OpenAPI document at `GET /openapi/v1.json` covering host and plugin endpoints
+- Health probes: `/health/live` (DB-free), `/health/ready` (database + plugins + configured backends), `/health` (aggregate). Anonymous probe access is opt-in and default-off (org G4): unauthenticated requests get `401` unless `ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` or `Health:AllowAnonymousProbes` is set; the Kubernetes Deployment sets it for kubelet probes
+- Correlation IDs on every response (`X-Correlation-ID`)
+
+### Plugin loading
+Plugins are discovered and loaded at runtime with
+[`DevelApp.RuntimePluggableClassFactory`](https://github.com/DevelApp-ai/RuntimePluggableClassFactory)
+**2.1.22** (`FilePluginLoader` over the plugins directory, security allowlist,
+collectible `AssemblyLoadContext` per plugin, hot-swap). The plugin directory
+resolves from `ERPLIGHT_PLUGIN_DIRECTORY`, then `PluginSettings:Directory`, then
+`./plugins` under the content root, and is always absolute.
+
+### SharedKernel contract (`DevelApp.ErpLight.SharedKernel`, currently 1.4.0)
+The published package every plugin references (never a project reference):
+- `IPluginModule` module contract and capability interfaces: `IDataModule` (per-plugin EF Core persistence), `ISchemaProvider` (draft 2020-12 JSON Schema generated from the EF model), `IEndpointContributor` (per-plugin minimal-API endpoints under `/api/{module}`)
+- `IEventBus`: in-process domain events plus the PostgreSQL outbox with a background dispatcher (at-least-once), with an optional external-adapter leg (Postmaster transport, opt-in)
+- PluginJobRunner-aligned timed-job contract (`IJobExecutor`, job ledger; org decision #89); the host drives cron/interval schedules through Quartz.NET
+
+### Persistence and events (PostgreSQL)
+One PostgreSQL database, one schema per plugin, created/migrated at host startup
+outside Development (`Persistence:AutoMigrate`). Integration events are persisted
+in the outbox schema and dispatched in the background; with the `Postmaster`
+section configured, dispatched events are also published to Postmaster
+service-to-group messages and consumed back over SignalR (ESB-lite, M12).
+
+### Identity and secrets
+Login via Zitadel when `Zitadel:Authority` is configured (roles-claim shape
+`urn:zitadel:iam:org:project:roles`, per-plugin policies `Plugin-{module}`); a local
+JWT scheme covers development. Secrets come from OpenBao when `OpenBao:Enabled`
+is set (Kubernetes service-account auth in cluster, fail-fast on partial
+resolution).
+
+### Frontend glue
+[Postmaster](https://github.com/DevelApp-ai/Postmaster) fronts the host: JWT
+validation and reverse proxy, REST aggregation, schema gateway, SignalR realtime.
+Its React SPA renders data-entry forms with
+[json-subschema-form](https://github.com/DevelApp-ai/json-subschema-form) from each
+plugin's published JSON Schema, so forms validate against the database model.
+
+## Quick start
+
+Prerequisites: .NET 8 SDK, Git, and a local PostgreSQL (the default connection
+string is `Host=localhost;Port=5432;Database=erplight;Username=postgres;Password=postgres`).
+
 ```bash
-cd src/ERP.NuGetDemo
-dotnet run
+git clone https://github.com/DevelApp-ai/ErpLight.git
+cd ErpLight
+dotnet restore ErpLight.sln
+dotnet build ErpLight.sln -c Release
+dotnet test ErpLight.sln -c Release --no-build
 ```
 
-### 2. Start the Full ERP Application
+Run the host and open <http://localhost:5181> (https profile: <https://localhost:7068>):
+
 ```bash
-cd src/ERP.Host
-dotnet run
+dotnet run --project src/ERP.Host
 ```
 
-### 3. View the Live Plugin System
-Navigate to https://localhost:5001 to see:
-- 4 plugins loaded dynamically via RuntimePluggableClassFactory
-- Complete navigation system built from plugin metadata
-- Event publishing system across all modules
-- Real-time plugin status and information
+Stage the modules you want into the host's plugin directory (pinned package
+versions, e.g. Finance 1.3.0):
 
-## 🏗️ Architecture
-
-The system demonstrates enterprise-grade plugin architecture using RuntimePluggableClassFactory:
-
-### 1. Host Application Shell (`ERP.Host`)
-- **RuntimePluggableClassFactory Integration**: Uses `PluginClassFactory<IPluginModule>` for discovery
-- **FilePluginLoader**: Scans directories for plugin assemblies
-- **Event Monitoring**: Subscribes to `PluginInstantiationFailed` events
-- **Dynamic Navigation**: Builds UI from discovered plugin metadata
-- **Service Integration**: Registers plugin services with ASP.NET Core DI
-
-### 2. Shared Kernel (`ERP.SharedKernel`)
-- **IPluginModule Interface**: Extends `IPluginClass` for RuntimePluggableClassFactory compatibility
-- **Plugin Contracts**: Defines metadata requirements (Name, Module, Version, Description)
-- **Domain Events**: Shared event system across all plugins
-- **Minimal Dependencies**: Clean separation of concerns
-
-### 3. Plugin Modules (Loaded via RuntimePluggableClassFactory)
-
-All plugins implement the `IPluginModule` interface and are discovered/loaded using RuntimePluggableClassFactory:
-
-#### 📦 **Finance Module** (`ERP.Plugin.Finance`)
-- **Capabilities**: Invoice creation, payment processing, financial reporting
-- **Events**: `InvoiceCreatedEvent`, `PaymentReceivedEvent`
-- **Services**: `IInvoiceService` for business logic
-- **Navigation**: Finance, Invoices, Payments, Reports
-
-#### 📋 **Inventory Module** (`ERP.Plugin.Inventory`)
-- **Capabilities**: Stock management, inventory tracking, alerts
-- **Events**: `LowStockAlertEvent`, `StockUpdatedEvent`
-- **Services**: `IInventoryService` for stock operations
-- **Navigation**: Inventory, Products, Stock Levels, Categories, Alerts
-
-#### 🛍️ **Products Module** (`ERP.Plugin.Products`)
-- **Capabilities**: Product catalog management, categorization
-- **Events**: `ProductCatalogCreatedEvent`, `ProductUpdatedEvent`, `ProductDiscontinuedEvent`
-- **Services**: `IProductCatalogService` for catalog operations
-- **Navigation**: Products, Product Catalog, Categories, Brands, Specifications
-
-#### 📋 **Orders Module** (`ERP.Plugin.Orders`)
-- **Capabilities**: Order lifecycle management, fulfillment tracking
-- **Events**: `OrderCreatedEvent`, `OrderUpdatedEvent`, `OrderFulfilledEvent`, `OrderCancelledEvent`
-- **Services**: `IOrderService` for order processing
-- **Navigation**: Orders, Sales Orders, Purchase Orders, Order History, Fulfillment
-
-## 🚀 RuntimePluggableClassFactory Integration
-
-### Plugin Loading Workflow
-```csharp
-// 1. Initialize RuntimePluggableClassFactory
-var fileLoader = new FilePluginLoader<IPluginModule>(pluginDirectoryUri);
-var factory = new PluginClassFactory<IPluginModule>(fileLoader);
-
-// 2. Subscribe to error events
-factory.PluginInstantiationFailed += OnPluginInstantiationFailed;
-
-// 3. Discover available plugins
-await factory.RefreshPluginsAsync();
-var availablePlugins = await factory.GetPossiblePlugins();
-
-// 4. Load each plugin with metadata
-foreach (var pluginInfo in availablePlugins)
-{
-    var instance = factory.GetInstance(pluginInfo.moduleName, pluginInfo.pluginName);
-    await instance.InitializeAsync(serviceProvider);
-}
+```bash
+pkg=~/.nuget/packages/develapp.erplight.plugin.finance/1.3.0/lib/net8.0
+mkdir -p src/ERP.Host/plugins
+cp "$pkg"/ERP.Plugin.Finance.dll "$pkg"/ERP.Plugin.Finance.deps.json src/ERP.Host/plugins/
 ```
 
-### Plugin Interface Contract
-```csharp
-public interface IPluginModule : IPluginClass
-{
-    // RuntimePluggableClassFactory properties (from IPluginClass)
-    IdentifierString Name { get; }           // Plugin identifier
-    NamespaceString Module { get; }          // Module namespace 
-    string Description { get; }              // Rich description
-    SemanticVersionNumber Version { get; }   // Semantic versioning
+Or point `ERPLIGHT_PLUGIN_DIRECTORY` at any absolute folder containing plugin
+assemblies. Loaded plugins, their metadata and their contributed endpoints show up
+in the UI and in the merged OpenAPI document.
 
-    // ERP-specific properties and methods
-    string ModuleId { get; }
-    string DisplayName { get; }
-    void ConfigureServices(IServiceCollection services);
-    void Configure(IApplicationBuilder app);
-    Task InitializeAsync(IServiceProvider serviceProvider);
-    Task ShutdownAsync();
-}
+A console demo of NuGet-based plugin discovery and loading:
+
+```bash
+dotnet run --project src/ERP.NuGetDemo
 ```
 
-## 🎯 Demonstrated Benefits
+Health endpoints: `http://localhost:5181/health/live`, `/health/ready`, `/health`.
 
-### For Plugin Developers
-- **Metadata Rich**: Semantic versioning, descriptions, namespace organization
-- **Type Safety**: Compile-time interface compliance verification
-- **Error Handling**: Detailed error reporting with stack traces
-- **Lifecycle Management**: Proper initialization and cleanup
-
-### For Application Hosts  
-- **Dynamic Discovery**: No manual registration or configuration required
-- **Flexible Loading**: Support for files, directories, URLs, NuGet packages
-- **Runtime Monitoring**: Event-driven plugin status monitoring
-- **Graceful Degradation**: Application continues if some plugins fail
-
-### For Enterprise Architecture
-- **Modular Development**: Teams can develop plugins independently
-- **Version Management**: Support for multiple plugin versions
-- **Deployment Flexibility**: Hot-swappable business logic
-- **Extension Points**: Third-party plugin marketplace support
-
-## 🔧 Key Features
-
-- **Plugin System**: Dynamic loading of business modules using `AssemblyLoadContext`
-- **Event-Driven Communication**: Asynchronous, decoupled communication between plugins
-- **Dynamic Navigation**: Plugin-contributed navigation items in the main menu
-- **Strong Encapsulation**: Plugins cannot directly reference each other
-- **Isolation**: Each plugin loads in its own assembly context
-
-## 📁 Project Structure
+## Project structure
 
 ```
 src/
-├── ERP.Host/                    # Main Blazor application
-│   ├── Services/
-│   │   ├── PluginManager.cs     # Plugin lifecycle management
-│   │   └── EventPublisher.cs    # Domain event publishing
-│   └── Plugin/
-│       └── PluginLoadContext.cs # Assembly isolation
-├── ERP.SharedKernel/           # Shared contracts
-│   ├── Contracts/              # Plugin interfaces
-│   ├── Events/                 # Domain events
-│   └── Entities/               # Core entities
-└── plugins/
-    └── Finance/
-        └── ERP.Plugin.Finance/  # Finance module plugin
-
+├── ERP.Host/            # ASP.NET Core 8 host: UI, APIs, auth, health, plugin lifecycle
+├── ERP.SharedKernel/    # contract package source (DevelApp.ErpLight.SharedKernel)
+└── ERP.NuGetDemo/       # console demo: plugin discovery/loading from NuGet packages
 tests/
-└── ERP.SharedKernel.Tests/     # Unit tests
+├── ERP.Host.Tests/
+└── ERP.SharedKernel.Tests/
+deploy/                  # Kubernetes packaging (M13): Helm chart (app tier) + kustomize (infra tier)
+docs/                    # host guides, published to docs.erplight.org
+.github/workflows/       # ci-cd.yml, codeql.yml, docs-notify.yml
 ```
 
-## 🛠️ Getting Started
+Business modules are not in this repo; they live one folder per module in
+[DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)
+(`plugins/<Name>/ERP.Plugin.<Name>/`, `tests/`, `docs/<name>/`).
 
-### Prerequisites
-- .NET 8.0 SDK or later
-- Visual Studio 2022 or VS Code
+## Kubernetes deployment (M13)
 
-### Running the Application
+The host ships as a container image plus a two-layer packaging (Helm chart for
+the app tier, kustomize for infra); see [`deploy/README.md`](deploy/README.md) and
+the [DevOps Guide](docs/DevOps-Guide.md):
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd ErpLight
-   ```
-
-2. **Build the solution**
-   ```bash
-   dotnet build
-   ```
-
-3. **Copy plugins to runtime directory**
-   ```bash
-   # This step is automated in the build process
-   cp src/plugins/Finance/ERP.Plugin.Finance/bin/Debug/net8.0/ERP.Plugin.Finance.dll src/ERP.Host/plugins/
-   cp src/plugins/Finance/ERP.Plugin.Finance/bin/Debug/net8.0/ERP.Plugin.Finance.deps.json src/ERP.Host/plugins/
-   ```
-
-4. **Run the application**
-   ```bash
-   dotnet run --project src/ERP.Host
-   ```
-
-5. **Navigate to** `http://localhost:5181`
-6. **Health endpoints**
-   - Live: `http://localhost:5181/health/live`
-   - Ready: `http://localhost:5181/health/ready`
-   - Aggregate: `http://localhost:5181/health`
-   - Anonymous access is opt-in default-off (org G4): unauthenticated requests
-     answer `401` unless `ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` or
-     `Health:AllowAnonymousProbes` is set — the Kubernetes Deployment sets it
-     for kubelet probes.
-
-### Running Tests
-```bash
-dotnet test
-```
-
-## ☸️ Kubernetes Deployment (M13)
-
-The host ships as a container image plus a two-layer packaging (Helm chart
-for the app tier, kustomize for infra) — see [`deploy/README.md`](deploy/README.md)
-and the [DevOps Guide](docs/DevOps-Guide.md):
-
-- Image `ghcr.io/develapp-ai/erplight-host:v{version}` (CI image lane, never `:latest`)
+- Image `ghcr.io/develapp-ai/erplight-host:v{version}` (CI image lane, never `:latest`); plugins are staged into `/app/plugins` by the deployment, never baked into the image
 - Probes: DB-free `/health/live`, gated `/health/ready` (G4 opt-in anonymous)
-- Least-privilege RBAC (`pods/exec` create **and** get), default-deny NetworkPolicies
+- Least-privilege RBAC, default-deny NetworkPolicies
 - OpenBao + Zitadel + External Secrets Operator in-cluster; PostgreSQL via CNPG in production
 - Validation on the k3s rig (`develapp-k8s-testkit`), then 3x Talos (org decision #9)
 
-## 📱 Plugin Demo
+## Documentation
 
-The application includes a **Plugin Demo** page that demonstrates:
+The [docs/](docs/) folder holds the host guides (DevOps & CI/CD, NuGet packages,
+production readiness) and the expansion TDS v2.0. The published site
+[docs.erplight.org](https://docs.erplight.org) is assembled by
+[DevelApp-ai/ErpLight-Website](https://github.com/DevelApp-ai/ErpLight-Website)
+from this repo's `docs/` and ErpLight-Plugin's `docs/`, and rebuilds on every push
+to `main` of either source repo (`.github/workflows/docs-notify.yml` sends a
+`repository_dispatch` there) plus on manual dispatch. The marketing site
+[erplight.org](https://erplight.org) carries a sitemap index that references the
+docs sitemap.
 
-- ✅ **Plugin Discovery**: Shows loaded plugins and their metadata
-- ✅ **Event Publishing**: Demonstrates domain event publishing (Invoice Created, Payment Received)
-- ✅ **Dynamic Navigation**: Shows how plugins contribute navigation items
+## Plugin development
 
-![Plugin System Demo](https://github.com/user-attachments/assets/c314338a-5f9b-4a43-bcc1-db0936d51823)
+Modules are developed in
+[DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin):
 
-## 🔧 Plugin Development
-
-### Creating a New Plugin
-
-1. **Create a new class library** in `src/plugins/{ModuleName}/`
-2. **Add SharedKernel reference** with special configuration:
-   ```xml
-   <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj">
-     <Private>false</Private>
-     <ExcludeAssets>runtime</ExcludeAssets>
-   </ProjectReference>
-   ```
-3. **Implement `IPluginModule`** for core plugin functionality
-4. **Optionally implement `INavigationProvider`** to contribute navigation items
-5. **Copy the compiled DLL** to the Host's `plugins/` directory
-
-### Event-Driven Communication
-
-Plugins communicate through domain events:
-
-```csharp
-// Publishing an event
-await eventPublisher.PublishAsync(new InvoiceCreatedEvent(...));
-
-// Handling an event
-public class MyEventHandler : IEventHandler<InvoiceCreatedEvent>
-{
-    public async Task HandleAsync(InvoiceCreatedEvent domainEvent)
-    {
-        // React to the event
-    }
-}
+```
+plugins/<Name>/ERP.Plugin.<Name>/     plugin project
+tests/ERP.Plugin.<Name>.Tests/        xUnit tests (plain Assert, org rule)
+docs/<name>/README.md                 per-plugin reference, feeds docs.erplight.org
 ```
 
-## 📋 Current Implementation Status
+Plugins reference the published `DevelApp.ErpLight.SharedKernel` package (the
+contract), not a project reference. Each plugin is packed, signed and published
+to GitHub Packages, GitHub Releases and NuGet.org by the plugin repo's
+`.github/workflows/ci-cd.yml`; implement `IPluginModule` plus the capability
+interfaces you need (`IDataModule`, `ISchemaProvider`, `IEndpointContributor`).
 
-- ✅ **Core Architecture**: Plugin system with assembly isolation
-- ✅ **Host Application**: Blazor Server with dynamic navigation
-- ✅ **SharedKernel**: Contracts and domain events
-- ✅ **Finance Plugin**: Basic implementation with navigation
-- ✅ **Event System**: Asynchronous event publishing and handling
-- ✅ **Testing**: Unit tests plus host integration tests for readiness and correlation IDs
-- ✅ **Operational Baseline**: Health/live and readiness probes with correlation ID propagation
-- ✅ **Plugin Data Modules**: PostgreSQL schema-per-plugin persistence and EF-model JSON Schema generation (SharedKernel 1.1.0, `ISchemaProvider`)
-- ✅ **Kubernetes Topology**: container image, Helm chart + kustomize infra, G4 opt-in anonymous probes, least-privilege RBAC, default-deny NetworkPolicies, OpenBao/Zitadel/ESO in-cluster (M13, TDS v2.0 §4.11)
-- 🔄 **In Development**: Additional business functionality and plugins
+## Status
 
-## 🎯 Next Steps
+Milestones M1-M13 of the productization tracker are merged (identity/secrets,
+PostgreSQL persistence, plugin repo split, docs site, data modules, plugin API
+surface, Postmaster glue, frontend, ESB-lite + timed jobs, Kubernetes topology);
+M14 (Harbormaster ops chains + paid packaging) is in progress. See
+[issue #12](https://github.com/DevelApp-ai/ErpLight/issues/12).
 
-1. **Expand Finance Module**: Add actual finance pages and functionality
-2. **Create Inventory Plugin**: Demonstrate multiple plugins working together
-3. **Add Authentication**: Implement ASP.NET Core Identity
-4. **Database Integration**: Add Entity Framework Core with per-plugin contexts
-5. **API Endpoints**: Plugin-contributed API controllers
-6. **Advanced Features**: Plugin configuration, health checks, and monitoring
-
-## 📖 Technical Design Specification
-
-The complete Technical Design Specification can be found in the [docs/](./docs/) folder, including detailed architectural decisions and implementation patterns.
-
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a feature branch
-3. Implement your changes
+3. Implement your changes (docs live in `docs/`; plugin changes go to ErpLight-Plugin)
 4. Add tests
 5. Submit a pull request
 
-## 📄 License
+## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT License, copyright DevelApp.ai ApS. See the [LICENSE](LICENSE) file for details.

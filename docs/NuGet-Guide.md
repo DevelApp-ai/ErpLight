@@ -1,72 +1,57 @@
 # ErpLight - NuGet Package Guide
 
-This document explains how to use ErpLight plugins as NuGet packages for modular ERP development.
+This guide explains the ErpLight NuGet packages: the SharedKernel contract the
+host and plugins share, and the per-module plugin packages.
 
-## 🚀 Quick Start
+## Packages
 
-### Install Core Package
+| Package | Published from | Contents |
+| --- | --- | --- |
+| `DevelApp.ErpLight.SharedKernel` | [ErpLight](https://github.com/DevelApp-ai/ErpLight) (`src/ERP.SharedKernel`) | module contract (`IPluginModule`), capability interfaces (`IDataModule`, `ISchemaProvider`, `IEndpointContributor`), event bus + PostgreSQL outbox, PluginJobRunner-aligned job contract, EF-model JSON Schema generator |
+| `DevelApp.ErpLight.Plugin.Party` | [ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin) | party master data (customers, suppliers, contacts) |
+| `DevelApp.ErpLight.Plugin.Products` | ErpLight-Plugin | product catalog, categories, brands, specifications |
+| `DevelApp.ErpLight.Plugin.Orders` | ErpLight-Plugin | sales/purchase orders, fulfilment |
+| `DevelApp.ErpLight.Plugin.Inventory` | ErpLight-Plugin | stock levels, shipments, reorder alerts |
+| `DevelApp.ErpLight.Plugin.Finance` | ErpLight-Plugin | invoicing, payments, reporting, dunning |
+| `DevelApp.ErpLight.Plugin.HR` | ErpLight-Plugin | workforce records |
+| `DevelApp.ErpLight.Plugin.Projects` | ErpLight-Plugin | projects, phases, activities |
+
+All packages target .NET 8, are MIT-licensed, include symbol packages (.snupkg),
+and are code-signed (Certum) and published in the fixed order GitHub Packages,
+GitHub Release, NuGet.org on main pushes and releases (org decisions #38/#73).
+Stable versions only on NuGet.org.
+
+## Using the packages
+
+The ErpLight host consumes pinned plugin package versions: stage the plugin
+assemblies from the packages into the host's plugin directory
+(`ERPLIGHT_PLUGIN_DIRECTORY`, default `./plugins`):
+
 ```bash
-dotnet add package ERP.SharedKernel
+pkg=~/.nuget/packages/develapp.erplight.plugin.finance/1.3.0/lib/net8.0
+cp "$pkg"/ERP.Plugin.Finance.dll "$pkg"/ERP.Plugin.Finance.deps.json src/ERP.Host/plugins/
 ```
 
-### Install Plugin Packages
+To develop a new plugin against the contract:
+
 ```bash
-# Finance module
-dotnet add package ERP.Plugin.Finance
-
-# Inventory management
-dotnet add package ERP.Plugin.Inventory
-
-# Product catalog
-dotnet add package ERP.Plugin.Products
-
-# Order management
-dotnet add package ERP.Plugin.Orders
+dotnet add package DevelApp.ErpLight.SharedKernel
 ```
 
-## 📦 Available Packages
+and reference only the package, never a project reference to the host. Plugin
+sources live in [DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin).
 
-| Package | Description | Features |
-|---------|-------------|----------|
-| `ERP.SharedKernel` | Core domain events and interfaces | DomainEvent, IDomainEventHandler, base classes |
-| `ERP.Plugin.Finance` | Financial management | Invoices, Payments, Financial Reports |
-| `ERP.Plugin.Inventory` | Inventory tracking | Stock levels, Product management, Alerts |
-| `ERP.Plugin.Products` | Product catalog | Categories, Brands, Specifications |
-| `ERP.Plugin.Orders` | Order lifecycle | Sales orders, Purchase orders, Fulfillment |
+## Plugin loading demo
 
-## 🏗️ Usage Example
+`src/ERP.NuGetDemo` in the ErpLight repo shows discovery and type-safe loading of
+plugins from NuGet packages with `DevelApp.RuntimePluggableClassFactory`:
 
-```csharp
-using ERP.SharedKernel.Events;
-using ERP.Plugin.Finance.Events;
-using ERP.Plugin.Inventory.Events;
-
-// Create and publish events
-var invoiceEvent = new InvoiceCreatedEvent("INV-001");
-var stockEvent = new LowStockAlertEvent("PRODUCT-123");
-
-// Events are automatically handled by registered handlers
+```bash
+dotnet run --project src/ERP.NuGetDemo
 ```
 
-## 🔧 Plugin Registration
+## More
 
-Plugins automatically register their services when referenced:
-
-```csharp
-builder.Services.AddErpPlugins(); // Auto-discovers and registers all plugins
-```
-
-## 🌍 Cross-Platform Support
-
-All packages support:
-- ✅ Windows (.NET 8.0)
-- ✅ Linux (.NET 8.0) 
-- ✅ macOS (.NET 8.0)
-
-## 📖 Documentation
-
-For detailed documentation and examples, visit the [ErpLight repository](https://github.com/DevelApp-ai/ErpLight).
-
-## 🚀 CI/CD Integration
-
-The packages are automatically built and published through GitHub Actions on every release.
+- Host repository: [DevelApp-ai/ErpLight](https://github.com/DevelApp-ai/ErpLight)
+- Plugin repository: [DevelApp-ai/ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)
+- Full documentation: [docs.erplight.org](https://docs.erplight.org)
