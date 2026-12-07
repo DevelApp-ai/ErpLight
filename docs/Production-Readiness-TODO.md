@@ -8,18 +8,18 @@ This checklist tracks implementation progress from the production-readiness asse
 - [ ] Create a release checklist (security, test, migration, rollback)
 
 ## Phase 2 — Architecture hardening
-- [ ] Introduce persistent storage and migration strategy per module
+- [x] Introduce persistent storage and migration strategy per module — PostgreSQL, schema-per-plugin, auto-migrate at startup (M4, TDS v2.0 §4.3)
 - [ ] Define transactional boundaries and consistency model across plugins
-- [ ] Replace demo-only in-memory flows with durable application services
+- [x] Replace demo-only in-memory flows with durable application services — per-plugin data modules with EF Core persistence (M7/M8)
 
 ## Phase 3 — Security
-- [ ] Add authentication and authorization end-to-end
-- [x] Enforce plugin trust policy baseline (allowlist + version compatibility)
-- [ ] Add secret management and environment-based config hardening
+- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin `Plugin-{module}` policies on contributed endpoints (M9)
+- [x] Enforce plugin trust policy baseline (allowlist + version compatibility) — RPCF 2.1.22 security validator, factory allowlist (M2)
+- [x] Add secret management and environment-based config hardening — OpenBao KV with placeholder-filled DSN, fail-fast (M3, TDS v2.0 §4.2)
 - [ ] Add dependency and container vulnerability scanning policy
 
 ## Phase 4 — Reliability
-- [x] Add health checks, startup/readiness probes, and graceful shutdown validation baseline
+- [x] Add health checks, startup/readiness probes, and graceful shutdown validation baseline — /health/live + /health/ready + /health (M13, G4 opt-in anonymous)
 - [ ] Add retry/timeouts/circuit-breaker patterns for external operations
 - [ ] Define backup, restore, and disaster recovery runbooks
 
@@ -37,7 +37,7 @@ This checklist tracks implementation progress from the production-readiness asse
 ## Phase 7 — CI/CD & Release
 - [ ] Add lint/static analysis quality gates and enforce branch protections
 - [ ] Add environment promotion flow (dev → staging → prod)
-- [ ] Add automated versioning/changelog/release notes
+- [x] Add automated versioning/changelog/release notes — release automation cuts the GitHub Release and publishes in the #73 order
 - [x] Validate deployment artifact strategy (container or package-based) — container image + Helm/kustomize topology, M13 (TDS v2.0 §4.11); image lane in CI, rig validation via develapp-k8s-testkit
 
 ## Phase 8 — Operability

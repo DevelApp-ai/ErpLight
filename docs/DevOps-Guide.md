@@ -1,230 +1,152 @@
 # ErpLight - DevOps & CI/CD Guide
 
-This document explains the DevOps setup for ErpLight, including CI/CD pipelines, cross-platform support, and NuGet packaging.
+This document explains the DevOps setup for ErpLight: CI/CD pipelines, packaging,
+cross-platform support, and deployment.
 
-## 🚀 CI/CD Pipeline
+## CI/CD pipeline
 
-The project uses GitHub Actions for continuous integration and deployment:
+The repo uses GitHub Actions (`.github/workflows/`):
 
-### Pipeline Features
-- ✅ **Multi-platform builds**: Ubuntu, Windows, macOS
-- ✅ **Automated testing**: 21 tests across 6 test projects
-- ✅ **NuGet packaging**: Automatic package creation
-- ✅ **Container image**: `ghcr.io/develapp-ai/erplight-host:v{version}` on main pushes and releases (M13)
-- ✅ **Deploy manifest lint**: `helm lint`/`helm template` + `kubectl kustomize` on every trigger (M13)
-- ✅ **Code coverage**: CodeCov integration
-- ✅ **Release automation**: Auto-publish on GitHub releases
+- `ci-cd.yml` on pushes to `main`/`develop`, PRs and releases: build + test on
+  Ubuntu, Windows and macOS; pack, Certum-sign and publish the host packages
+  (`DevelApp.ErpLight.SharedKernel` and friends) in the fixed #73 order (GitHub
+  Packages, GitHub Release, NuGet.org; stable only on NuGet.org); M13 adds a
+  deploy-manifest lint lane (`helm lint`/`helm template` + `kubectl kustomize`)
+  and a container image lane publishing `ghcr.io/develapp-ai/erplight-host:v{version}`
+  on main pushes and releases (PRs build the image but never push; `:latest` is
+  never rendered)
+- `codeql.yml`: CodeQL analysis
+- `docs-notify.yml`: on every push to `main` (and on manual dispatch), sends a
+  `repository_dispatch` (`erplight-docs-update`) to DevelApp-ai/ErpLight-Website so
+  [docs.erplight.org](https://docs.erplight.org) rebuilds from the current `main`
+  of ErpLight and ErpLight-Plugin. The step fails on a missing/mis-scoped
+  `DOCS_DISPATCH_PAT` secret or a non-204 response, so a broken docs release can
+  never hide behind a green run
+- Codecov upload on the Ubuntu leg
 
-### Pipeline Workflow
+Plugin packages are NOT built here: they are packed, signed and published by
+[ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)'s own
+`ci-cd.yml` (`DevelApp.ErpLight.Plugin.<Name>` to GitHub Packages, GitHub
+Releases and NuGet.org). The host consumes pinned plugin package versions.
 
-1. **Build & Test** (on all platforms)
-   - Restore dependencies
-   - Build solution in Release mode
-   - Run all unit tests
-   - Generate code coverage reports
-
-2. **Deploy Manifest Lint** (parallel with the matrix)
-   - `helm lint` + `helm template` on the erplight chart
-   - `kubectl kustomize` on the k3s and Talos overlays
-
-3. **Container Image** (after build+test)
-   - PRs: build the image, never push
-   - Main pushes/releases: publish `ghcr.io/develapp-ai/erplight-host:v{version}` (SharedKernel package version; `:latest` is never rendered)
-
-4. **Package** (Ubuntu only)
-   - Create NuGet packages for all plugins
-   - Upload packages as build artifacts
-   - Publish to NuGet.org on releases
-
-## 🔧 Local Development
+## Local development
 
 ### Prerequisites
-- .NET 8.0 SDK
+- .NET 8 SDK
 - Git
+- PostgreSQL (default connection string targets `localhost:5432`, database `erplight`)
 
-### Quick Setup
+### Quick setup
 ```bash
 git clone https://github.com/DevelApp-ai/ErpLight.git
 cd ErpLight
-dotnet restore
-dotnet build
-dotnet test
+dotnet restore ErpLight.sln
+dotnet build ErpLight.sln -c Release
+dotnet test ErpLight.sln -c Release --no-build
 ```
 
-### Run Plugin Demo
+### Run the host
 ```bash
-dotnet run --project src/ERP.Host
+dotnet run --project src/ERP.Host    # http://localhost:5181, https://localhost:7068
 ```
 
-### Run NuGet Demo
+### Run the NuGet plugin-loading demo
 ```bash
 dotnet run --project src/ERP.NuGetDemo
 ```
 
-## 🌍 Cross-Platform Support
+## Cross-platform support
 
-### Supported Platforms
-- **Windows** (x64, arm64)
-- **Linux** (x64, arm64)
-- **macOS** (x64, arm64)
+CI builds and tests on Windows (x64/arm64), Linux (x64/arm64) and macOS
+(x64/arm64); plugin loading uses cross-platform compatible paths and the resolved
+plugin directory is always absolute.
 
-### Platform-Specific Considerations
-- Path separators handled automatically by .NET
-- Plugin loading uses cross-platform compatible paths
-- No platform-specific dependencies
+## NuGet package management
 
-### Verified Environments
-- ✅ Ubuntu 20.04+ 
-- ✅ Windows 10/11
-- ✅ macOS 12+
-- ✅ Docker containers
+This repo packs and publishes the host-side packages (currently
+`DevelApp.ErpLight.SharedKernel`, version 1.4.0 at the time of writing; see
+`src/ERP.SharedKernel/ERP.SharedKernel.csproj`):
 
-## 📦 NuGet Package Management
-
-### Package Structure
 ```
-packages/
-├── ERP.SharedKernel.1.0.0.nupkg
-├── ERP.Plugin.Finance.1.0.0.nupkg
-├── ERP.Plugin.Inventory.1.0.0.nupkg
-├── ERP.Plugin.Products.1.0.0.nupkg
-└── ERP.Plugin.Orders.1.0.0.nupkg
+DevelApp.ErpLight.SharedKernel.<version>.nupkg (+ .snupkg)
 ```
 
-### Package Metadata
-- **Version**: Semantic versioning (1.0.0)
-- **License**: MIT
-- **Author**: DevelApp.ai
-- **Dependencies**: Minimal external dependencies
-- **Symbols**: Debug symbols included (.snupkg)
+Metadata: semantic versioning, MIT license, author DevelApp.ai, symbol packages
+included. Publishing: on main pushes and release events the pipeline packs once,
+signs with the Certum cloud certificate and publishes GitHub Packages, then the
+GitHub Release (tag `v{version}`, cut by the pipeline on main pushes), then
+NuGet.org, failing loudly at every step (org decisions #38/#73).
 
-### Publishing Process
-1. Create GitHub release with tag (e.g., `v1.0.0`)
-2. CI pipeline automatically builds packages
-3. Packages published to NuGet.org
-4. Symbols published to SymbolSource
+The seven plugin packages (`DevelApp.ErpLight.Plugin.*`) are published the same
+way from the ErpLight-Plugin repo. See the [NuGet guide](NuGet-Guide.md).
 
-## 🧹 Build Artifacts Management
+## Build artifacts
 
-### .gitignore Coverage
-- ✅ Binary files (*.dll, *.exe, *.pdb)
-- ✅ Build outputs (bin/, obj/)
-- ✅ NuGet packages (*.nupkg)
-- ✅ Plugin runtime directories
-- ✅ IDE files (.vs/, .vscode/)
+`.gitignore` covers binary files, `bin/`/`obj/`, `*.nupkg`, plugin runtime
+directories and IDE files. Clean build:
 
-### Clean Build Process
 ```bash
-# Clean all build artifacts
-dotnet clean
-
-# Restore dependencies
-dotnet restore
-
-# Build from scratch
-dotnet build --no-restore
+dotnet clean ErpLight.sln
+dotnet restore ErpLight.sln
+dotnet build ErpLight.sln -c Release --no-restore
 ```
 
-## 🔍 Quality Assurance
+## Quality assurance
 
-### Test Coverage
-- **~18 tests** across host, shared kernel, and 4 plugin modules
-- **Unit tests** for domain events (Finance, Inventory, Orders, Products plugins)
-- **Integration tests** for host health/readiness and correlation headers
-- **Cross-platform validation**
+- xUnit tests with plain `Assert` (org rule, no FluentAssertions) in
+  `tests/ERP.Host.Tests` and `tests/ERP.SharedKernel.Tests`: unit tests plus host
+  integration tests for the health/readiness endpoints and correlation IDs
+- Cross-platform validation on all three CI runners
+- Code coverage uploaded to Codecov; CodeQL on every push/PR
+- Nullable reference types and .NET analyzers enabled
 
-### Code Quality
-- Nullable reference types enabled
-- Static analysis via .NET analyzers
-- Consistent coding standards
-- Documentation requirements
+## Deployment
 
-## 🚀 Deployment Strategies
-
-### Kubernetes Deployment (M13, TDS v2.0 §4.11)
+### Kubernetes (M13, TDS v2.0 §4.11)
 
 The production deployment path is the container image plus the two-layer
 packaging in [`deploy/`](../deploy/):
 
-- **Image**: `ghcr.io/develapp-ai/erplight-host:v{version}` — non-root
-  container (UID 1654 `app`), port 8080, plugins PVC-mounted at
-  `/app/plugins`, never baked into the image. Built from the prebuilt
-  framework-dependent publish layout (no SDK or NuGet credentials inside the
-  image layers).
-- **Application tier**: Helm chart `deploy/helm/erplight` — Deployment,
-  Service, startup/liveness/readiness probes, least-privilege RBAC
-  (pods `create/get/list`, `pods/exec` `create`+`get`, jobs CRUD; no
-  wildcards), default-deny workload NetworkPolicy with explicit allows,
-  optional Zitadel wiring and ESO ExternalSecret.
-- **Infra tier**: kustomize tree `deploy/kustomize` — namespace, namespace-wide
-  default-deny, OpenBao, ESO SecretStore, Zitadel (unmodified upstream image);
-  PostgreSQL per overlay (k3s StatefulSet on the rig, CloudNativePG on Talos).
-- **Health probes (G4)**: `/health/live` is DB-free, `/health/ready` gates on
-  the database + plugin system, `/health` keeps the aggregate view. Anonymous
-  access is opt-in default-off (`ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` /
-  `Health:AllowAnonymousProbes`); the Deployment sets the opt-in so kubelet
-  probes work.
-- **Environments**: the k3s rig (`develapp-k8s-testkit`) for dev/CI
-  validation, then the three Talos production clusters (org decision #9).
+- **Image**: `ghcr.io/develapp-ai/erplight-host:v{version}`, non-root container
+  (UID 1654 `app`), port 8080, plugins staged into `/app/plugins` by the
+  deployment (PVC mount), never baked into the image
+- **Application tier**: Helm chart `deploy/helm/erplight`: Deployment, Service,
+  startup/liveness/readiness probes, least-privilege RBAC, default-deny workload
+  NetworkPolicy, optional Zitadel wiring and ESO ExternalSecret
+- **Infra tier**: kustomize tree `deploy/kustomize`: namespace, namespace-wide
+  default-deny, OpenBao, ESO SecretStore, Zitadel; PostgreSQL per overlay (k3s
+  StatefulSet on the rig, CloudNativePG on Talos)
+- **Health probes (G4)**: `/health/live` is DB-free, `/health/ready` gates on the
+  database + plugin system, `/health` keeps the aggregate view. Anonymous access
+  is opt-in default-off (`ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES` /
+  `Health:AllowAnonymousProbes`); the Deployment sets the opt-in so kubelet probes
+  work
+- **Environments**: the k3s rig (`develapp-k8s-testkit`) for dev/CI validation,
+  then the three Talos production clusters (org decision #9)
 
-See [`deploy/README.md`](../deploy/README.md) for the full rig and
-production flows.
+See [`deploy/README.md`](../deploy/README.md) for the full rig and production
+flows.
 
-### Docker Deployment (local/manual)
-
-The repository `Dockerfile` assembles the image from a prebuilt publish
-layout (the same pattern the CI image lane uses):
+### Docker (local/manual)
 
 ```bash
 dotnet publish src/ERP.Host/ERP.Host.csproj -c Release -o publish/container
 docker build -f ./Dockerfile -t erplight-host:local .
-docker run --rm -p 8080:8080 \
-  -e ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES=true \
-  erplight-host:local
+docker run --rm -p 8080:8080 -e ERPLIGHT_ALLOW_ANONYMOUS_HEALTH_PROBES=true erplight-host:local
 ```
 
-### NuGet-based Deployment
-```bash
-# Install core package
-dotnet add package ERP.SharedKernel
+### NuGet-based module staging
 
-# Add desired plugins
-dotnet add package ERP.Plugin.Finance
-dotnet add package ERP.Plugin.Inventory
-```
+Stage pinned plugin packages into the host's plugin directory; see the
+[NuGet guide](NuGet-Guide.md).
 
-### Self-contained Deployment
-```bash
-# Publish for specific platform
-dotnet publish -c Release -r linux-x64 --self-contained
-```
+## Security
 
-## 📊 Monitoring & Observability
-
-### Build Metrics
-- Build duration: ~2-3 minutes
-- Test execution: ~15 seconds
-- Package creation: ~5 seconds
-
-### Performance Benchmarks
-- Plugin loading: <100ms
-- Event publishing: <10ms
-- Service resolution: <1ms
-
-## 🔐 Security Considerations
-
-### Package Security
-- No secrets in source code
-- Secure dependency management
-- Regular security updates
-- Code signing for releases
-
-### Pipeline Security
-- Secure environment variables
-- Limited API key permissions
-- Audit trail for all releases
-- Branch protection rules
+- No secrets in source code; configuration via environment variables and OpenBao
+- Packages and releases code-signed (Certum); trusted publishing to NuGet.org
+- CodeQL on every push/PR; branch protection with green-CI merge rules
 
 ---
 
-For issues or questions about the DevOps setup, please create an issue in the [ErpLight repository](https://github.com/DevelApp-ai/ErpLight/issues).
+For issues or questions about the DevOps setup, create an issue in the
+[ErpLight repository](https://github.com/DevelApp-ai/ErpLight/issues).

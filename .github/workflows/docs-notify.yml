@@ -1,14 +1,17 @@
-# M6 (ErpLight TDS v2.0 section 7, ErpLight issue #18): after a push to main,
-# ask the ErpLight-Website repo to rebuild https://docs.erplight.org from the
-# current main of ErpLight and ErpLight-Plugin. erplight.org itself is hosted
-# on Nordicway; docs.erplight.org is the GitHub Pages site of
-# DevelApp-ai/ErpLight-Website, assembled by its docs.yml workflow.
-# The PAT is stored as repository secret DOCS_DISPATCH_PAT.
+# M6 (ErpLight TDS v2.0 section 7, ErpLight issues #18 and #42): after a push to
+# main (or a manual workflow_dispatch run), ask the ErpLight-Website repo to
+# rebuild https://docs.erplight.org from the current main of ErpLight and
+# ErpLight-Plugin. erplight.org itself is hosted on Nordicway; docs.erplight.org
+# is the GitHub Pages site of DevelApp-ai/ErpLight-Website, assembled by its
+# docs.yml workflow. The PAT is stored as repository secret DOCS_DISPATCH_PAT.
+# The step FAILS on a missing secret or any HTTP status other than 204, so a
+# broken docs release can never hide behind a green run.
 name: Docs notify
 
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,10 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Dispatch docs rebuild in ErpLight-Website
-        continue-on-error: true
         env:
           DOCS_PAT: ${{ secrets.DOCS_DISPATCH_PAT }}
         run: |
+          if [ -z "${DOCS_PAT}" ]; then
+            echo "::error::Secret DOCS_DISPATCH_PAT is not set in this repository - cannot dispatch the docs rebuild"
+            exit 1
+          fi
           code=$(curl -sS -o /tmp/dispatch.json -w "%{http_code}" -X POST \
             -H "Authorization: Bearer ${DOCS_PAT}" \
             -H "Accept: application/vnd.github+json" \
@@ -30,3 +36,7 @@ jobs:
             -d '{"event_type":"erplight-docs-update"}')
           echo "dispatch HTTP ${code}"
           cat /tmp/dispatch.json || true
+          if [ "${code}" != "204" ]; then
+            echo "::error::repository_dispatch erplight-docs-update to DevelApp-ai/ErpLight-Website returned HTTP ${code} (expected 204) - check that DOCS_DISPATCH_PAT has access to that repo"
+            exit 1
+          fi
