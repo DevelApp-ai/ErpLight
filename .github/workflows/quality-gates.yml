@@ -1,0 +1,64 @@
+name: Quality gates
+
+# PRT-1 (#52) - Production-Readiness-TODO Phase 3/5/7 gates that sit next to
+# CodeQL (codeql.yml):
+#   - dependency-review: NuGet dependency advisories on PRs (CRITICAL fails)
+#   - trivy-fs:          repository filesystem scan (CRITICAL fails)
+#   - format:            dotnet format whitespace verification (lint gate)
+# The container-image scan lives in ci-cd.yml's image lane (PR builds).
+# Policy: docs/Vulnerability-Scanning-Policy.md
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+  push:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    name: Dependency review (NuGet advisories)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Dependency review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: critical
+          comment-summary-in-pr: always
+
+  trivy-fs:
+    name: Vulnerability scan (repo filesystem, Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL'
+          ignore-unfixed: true
+          exit-code: '1'
+
+  format:
+    name: Lint gate (dotnet format whitespace)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore
+        run: dotnet restore ErpLight.sln
+      - name: Verify formatting
+        run: dotnet format ErpLight.sln whitespace --no-restore --verify-no-changes

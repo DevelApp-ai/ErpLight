@@ -54,7 +54,7 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
@@ -161,6 +161,18 @@ jobs:
     - name: Build image (PRs build only, never push)
       if: github.event_name == 'pull_request'
       run: docker build -f ./Dockerfile -t erplight-host:pr-check .
+
+    - name: Scan PR image (Trivy, CRITICAL fails)
+      # PRT-1 (#52): container vulnerability gate on PR-built images.
+      # Policy: docs/Vulnerability-Scanning-Policy.md
+      if: github.event_name == 'pull_request'
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'erplight-host:pr-check'
+        format: 'table'
+        severity: 'CRITICAL'
+        ignore-unfixed: true
+        exit-code: '1'
 
     - name: Login to GHCR
       if: github.event_name != 'pull_request'
