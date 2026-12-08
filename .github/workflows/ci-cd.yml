@@ -70,7 +70,8 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       shell: bash
       env:
-        COVERAGE_THRESHOLD: '10'
+        # Measured 57.5% on 2026-12-08 (#58); ratchet UP over time.
+        COVERAGE_THRESHOLD: '50'
       run: |
         python3 - <<'PY'
         import glob, sys, xml.etree.ElementTree as ET
