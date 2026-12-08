@@ -51,6 +51,7 @@ public static class Program
         };
 
         var suiteResults = new List<object>();
+        var failedSuites = 0;
         foreach (var suite in suites)
         {
             Console.WriteLine($"=== {suite.Name} ===");
@@ -67,6 +68,7 @@ public static class Program
             }
             catch (Exception ex)
             {
+                failedSuites++;
                 suiteResults.Add(new Dictionary<string, object?>
                 {
                     ["suite"] = suite.Name,
@@ -91,6 +93,7 @@ public static class Program
         var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = false });
         await File.WriteAllTextAsync(outputPath, json);
         Console.WriteLine($"Wrote {json.Length} chars to {Path.GetFullPath(outputPath)}");
-        return 0;
+        Console.WriteLine(failedSuites == 0 ? "ALL SUITES OK" : failedSuites + " SUITE(S) FAILED");
+        return failedSuites == 0 ? 0 : 1;
     }
 }

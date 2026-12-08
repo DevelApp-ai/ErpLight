@@ -157,6 +157,23 @@ internal static class PluginEmitter
         {
             references.Add(MetadataReference.CreateFromFile(path));
         }
+        // Close CS0012 gaps: IPluginModule inherits RPCF's IPluginClass (lives in
+        // DevelApp.RuntimePluggableClassFactory.Interface) and the compiler needs the
+        // System.Runtime identity for base types like Enum. Adding every assembly the
+        // SharedKernel references covers both transitively.
+        foreach (var name in typeof(IPluginModule).Assembly.GetReferencedAssemblies())
+        {
+            try
+            {
+                var referenced = System.Reflection.Assembly.Load(name.FullName);
+                references.Add(MetadataReference.CreateFromFile(referenced.Location));
+            }
+            catch
+            {
+                // referenced assemblies that cannot be loaded are skipped; the
+                // explicit references above already cover the direct needs
+            }
+        }
 
         var compilation = CSharpCompilation.Create(
             assemblyName,
