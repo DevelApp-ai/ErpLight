@@ -54,7 +54,7 @@ public class PluginManagerStartupSuite : IMeasurementSuite
 
             using var loggerFactory = LoggerFactory.Create(_ => { });
             using var services = new ServiceCollection().BuildServiceProvider();
-            using var configuration = new ConfigurationBuilder().Build();
+            var configuration = new ConfigurationBuilder().Build();
             var manager = new PluginManager(loggerFactory.CreateLogger<PluginManager>(), services, configuration);
 
             var stopwatch = Stopwatch.StartNew();

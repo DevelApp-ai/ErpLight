@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.Loader;
 using ERP.Host.Services;
 using ERP.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -80,7 +79,7 @@ public class IsolationSuite : IMeasurementSuite
 
             using var loggerFactory = LoggerFactory.Create(_ => { });
             using var services = new ServiceCollection().BuildServiceProvider();
-            using var configuration = new ConfigurationBuilder().Build();
+            var configuration = new ConfigurationBuilder().Build();
             var manager = new PluginManager(loggerFactory.CreateLogger<PluginManager>(), services, configuration);
 
             var stopwatch = Stopwatch.StartNew();
@@ -114,7 +113,7 @@ public class IsolationSuite : IMeasurementSuite
         {
             PluginEmitter.EmitPlugin(Path.Combine(host.Root, "P" + i), 700 + i);
         }
-        var baselineCollectibleAlc = AssemblyLoadContext.AllAlcs.Count(a => a.IsCollectible);
+        var baselineCollectibleAlc = AlcCounter.CountCollectible();
         await host.AllowAllDiscoveredAndRefreshAsync();
 
         var instances = new List<IPluginModule>();
@@ -127,7 +126,7 @@ public class IsolationSuite : IMeasurementSuite
             }
         }
         var weakRefs = instances.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
-        var collectibleAfterLoad = AssemblyLoadContext.AllAlcs.Count(a => a.IsCollectible);
+        var collectibleAfterLoad = AlcCounter.CountCollectible();
         instances.Clear();
 
         var stopwatch = Stopwatch.StartNew();
@@ -139,7 +138,7 @@ public class IsolationSuite : IMeasurementSuite
         GC.Collect();
         var unloadMs = stopwatch.Elapsed.TotalMilliseconds;
 
-        var collectibleAfterUnload = AssemblyLoadContext.AllAlcs.Count(a => a.IsCollectible);
+        var collectibleAfterUnload = AlcCounter.CountCollectible();
         var weakRefsAlive = weakRefs.Count(r => r.IsAlive);
 
         return new Dictionary<string, object?>

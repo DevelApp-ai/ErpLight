@@ -77,6 +77,39 @@ internal static class BenchDirs
 }
 
 /// <summary>
+/// Counts AssemblyLoadContexts via reflection: a netstandard2.0 facade of
+/// System.Runtime.Loader wins compile-time resolution in this project graph
+/// and lacks AllAlcs/IsCollectible, but the runtime type on .NET 8 has both.
+/// </summary>
+internal static class AlcCounter
+{
+    private static readonly System.Reflection.PropertyInfo AllAlcsProperty =
+        typeof(System.Runtime.Loader.AssemblyLoadContext).GetProperty("AllAlcs", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        ?? throw new InvalidOperationException("AssemblyLoadContext.AllAlcs is not available at runtime");
+
+    private static List<object> All()
+    {
+        var value = AllAlcsProperty.GetValue(null);
+        if (value is not System.Collections.IEnumerable enumerable)
+        {
+            throw new InvalidOperationException("AssemblyLoadContext.AllAlcs did not return an enumerable");
+        }
+        return enumerable.Cast<object>().ToList();
+    }
+
+    public static int Count() => All().Count;
+
+    public static int CountCollectible()
+    {
+        return All().Count(a =>
+        {
+            var property = a.GetType().GetProperty("IsCollectible");
+            return property != null && property.GetValue(a) is bool isCollectible && isCollectible;
+        });
+    }
+}
+
+/// <summary>
 /// A FilePluginLoader plus PluginClassFactory pair over a temp plugin root,
 /// wired with the same security validator and allowlist flow as the host.
 /// </summary>

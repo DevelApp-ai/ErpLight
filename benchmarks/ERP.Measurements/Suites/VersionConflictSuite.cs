@@ -105,7 +105,7 @@ public class VersionConflictSuite : IMeasurementSuite
 
             using var loggerFactory = LoggerFactory.Create(_ => { });
             using var services = new ServiceCollection().BuildServiceProvider();
-            using var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["PluginSettings:SupportedPluginVersions:0"] = "9.9.9"
             }).Build();
@@ -114,7 +114,7 @@ public class VersionConflictSuite : IMeasurementSuite
             var loadedAfterReject = manager.LoadedPlugins.Count;
             await manager.ShutdownAsync();
 
-            using var openConfiguration = new ConfigurationBuilder().Build();
+            var openConfiguration = new ConfigurationBuilder().Build();
             var openManager = new PluginManager(loggerFactory.CreateLogger<PluginManager>(), services, openConfiguration);
             await openManager.DiscoverAndLoadPluginsAsync(root);
             var loadedWithoutPolicy = openManager.LoadedPlugins.Count;

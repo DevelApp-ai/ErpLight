@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.Loader;
 using ERP.SharedKernel.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -50,7 +49,7 @@ public class PluginLoadSuite : IMeasurementSuite
             PluginEmitter.EmitPlugin(Path.Combine(host.Root, "P" + i), i);
         }
 
-        var baselineAlc = AssemblyLoadContext.AllAlcs.Count();
+        var baselineAlc = AlcCounter.Count();
 
         var stopwatch = Stopwatch.StartNew();
         var possible = (await host.Factory.GetPossiblePlugins()).ToList();
@@ -87,7 +86,7 @@ public class PluginLoadSuite : IMeasurementSuite
         var instantiateMs = stopwatch.Elapsed.TotalMilliseconds;
         var loadedCount = instantiated.Count;
 
-        var alcDeltaAfterLoad = AssemblyLoadContext.AllAlcs.Count() - baselineAlc;
+        var alcDeltaAfterLoad = AlcCounter.Count() - baselineAlc;
 
         double? unloadMs = null;
         int? alcDeltaAfterUnload = null;
@@ -104,7 +103,7 @@ public class PluginLoadSuite : IMeasurementSuite
             GC.WaitForPendingFinalizers();
             GC.Collect();
             unloadMs = Stats.Round(stopwatch.Elapsed.TotalMilliseconds);
-            alcDeltaAfterUnload = AssemblyLoadContext.AllAlcs.Count() - baselineAlc;
+            alcDeltaAfterUnload = AlcCounter.Count() - baselineAlc;
             weakRefsAlive = weakRefs.Count(r => r.IsAlive);
         }
 
