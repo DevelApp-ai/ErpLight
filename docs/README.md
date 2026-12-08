@@ -13,6 +13,7 @@ The complete Technical Design Specification for the modular ERP system with .NET
 - [DevOps & CI/CD guide](./DevOps-Guide.md)
 - [NuGet packages](./NuGet-Guide.md)
 - [Production readiness checklist](./Production-Readiness-TODO.md)
+- [Vulnerability scanning policy](./Vulnerability-Scanning-Policy.md)
 
 ## Architecture Overview
 

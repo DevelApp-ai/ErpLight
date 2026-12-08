@@ -16,7 +16,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin `Plugin-{module}` policies on contributed endpoints (M9)
 - [x] Enforce plugin trust policy baseline (allowlist + version compatibility) — RPCF 2.1.22 security validator, factory allowlist (M2)
 - [x] Add secret management and environment-based config hardening — OpenBao KV with placeholder-filled DSN, fail-fast (M3, TDS v2.0 §4.2)
-- [ ] Add dependency and container vulnerability scanning policy
+- [x] Add dependency and container vulnerability scanning policy — quality-gates lane (dependency review + Trivy fs) and Trivy scan of PR-built images; policy in docs/Vulnerability-Scanning-Policy.md (#52)
 
 ## Phase 4 — Reliability
 - [x] Add health checks, startup/readiness probes, and graceful shutdown validation baseline — /health/live + /health/ready + /health (M13, G4 opt-in anonymous)
@@ -27,7 +27,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Expand unit tests for host behavior (event routing)
 - [x] Add integration tests for host readiness endpoints and request correlation
 - [ ] Add regression tests for critical business workflows
-- [ ] Add coverage thresholds and fail CI when below threshold
+- [x] Add coverage thresholds and fail CI when below threshold — post-test gate on the cobertura report (COVERAGE_THRESHOLD=50 in ci-cd.yml; measured 57.5% on 2026-12-08, emitted as an annotation for ratcheting) (#52)
 
 ## Phase 6 — Observability
 - [x] Add correlation IDs for request tracing baseline
@@ -35,7 +35,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [ ] Add alerting for load failures, event handling errors, and latency
 
 ## Phase 7 — CI/CD & Release
-- [ ] Add lint/static analysis quality gates and enforce branch protections
+- [x] Add lint/static analysis quality gates and enforce branch protections — CodeQL + quality-gates lane (dependency review, Trivy, dotnet format verify) in CI; branch protection enforced as repo/org setting (decisions #28/#29) (#52)
 - [ ] Add environment promotion flow (dev → staging → prod)
 - [x] Add automated versioning/changelog/release notes — release automation cuts the GitHub Release and publishes in the #73 order
 - [x] Validate deployment artifact strategy (container or package-based) — container image + Helm/kustomize topology, M13 (TDS v2.0 §4.11); image lane in CI, rig validation via develapp-k8s-testkit
