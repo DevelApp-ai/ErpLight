@@ -1,4 +1,3 @@
-using System.Runtime.Loader;
 using DevelApp.RuntimePluggableClassFactory;
 using DevelApp.RuntimePluggableClassFactory.FilePlugin;
 using DevelApp.RuntimePluggableClassFactory.Security;
@@ -77,18 +76,30 @@ internal static class BenchDirs
 }
 
 /// <summary>
-/// Counts AssemblyLoadContexts via reflection: a netstandard2.0 facade of
-/// System.Runtime.Loader wins compile-time resolution in this project graph
-/// and lacks AllAlcs/IsCollectible, but the runtime type on .NET 8 has both.
+/// Counts AssemblyLoadContexts via reflection. A netstandard2.0 shim of
+/// System.Runtime.Loader can win resolution in this project graph (both at
+/// compile time and at runtime), so the real corelib type is looked up
+/// explicitly. When the metric is unavailable, counts come back as null and
+/// suites record alcMetricsAvailable=false instead of failing.
 /// </summary>
 internal static class AlcCounter
 {
-    private static readonly System.Reflection.PropertyInfo AllAlcsProperty =
-        typeof(System.Runtime.Loader.AssemblyLoadContext).GetProperty("AllAlcs", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-        ?? throw new InvalidOperationException("AssemblyLoadContext.AllAlcs is not available at runtime");
+    private static readonly System.Reflection.PropertyInfo? AllAlcsProperty = FindAllAlcsProperty();
+
+    public static bool Available => AllAlcsProperty != null;
+
+    private static System.Reflection.PropertyInfo? FindAllAlcsProperty()
+    {
+        var contextType = typeof(object).Assembly.GetType("System.Runtime.Loader.AssemblyLoadContext");
+        return contextType?.GetProperty("AllAlcs", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+    }
 
     private static List<object> All()
     {
+        if (AllAlcsProperty == null)
+        {
+            throw new InvalidOperationException("ALC metrics are not available");
+        }
         var value = AllAlcsProperty.GetValue(null);
         if (value is not System.Collections.IEnumerable enumerable)
         {
@@ -97,10 +108,14 @@ internal static class AlcCounter
         return enumerable.Cast<object>().ToList();
     }
 
-    public static int Count() => All().Count;
+    public static int? Count() => AllAlcsProperty == null ? null : All().Count;
 
-    public static int CountCollectible()
+    public static int? CountCollectible()
     {
+        if (AllAlcsProperty == null)
+        {
+            return null;
+        }
         return All().Count(a =>
         {
             var property = a.GetType().GetProperty("IsCollectible");
