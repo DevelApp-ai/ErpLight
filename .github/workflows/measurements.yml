@@ -1,0 +1,74 @@
+name: Measurements (issue 6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'quick or full'
+        required: false
+        default: 'full'
+        type: string
+  pull_request:
+    paths:
+      - 'benchmarks/**'
+      - '.github/workflows/measurements.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build measurement project
+        run: dotnet build benchmarks/ERP.Measurements/ERP.Measurements.csproj --configuration Release
+      - name: Run measurements
+        run: >-
+          dotnet run --project benchmarks/ERP.Measurements/ERP.Measurements.csproj
+          --configuration Release --no-build --
+          ${{ inputs.mode == 'full' && 'full' || 'quick' }}
+      - name: Upload results artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue6-measurements-${{ github.run_number }}
+          path: measurements-results/*.json
+          if-no-files-found: error
+      - name: Post results to issue 6
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ inputs.mode }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          FILE=$(ls measurements-results/*.json | head -n 1)
+          SIZE=$(wc -c < "$FILE" | tr -d ' ')
+          {
+            echo "Measurement run for ErpLight#6 (mode: $MODE, run: $RUN_NUMBER)."
+            echo ""
+            echo "Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "Artifact: issue6-measurements-$RUN_NUMBER (attached to the workflow run)."
+            echo ""
+            if [ "$SIZE" -lt 45000 ]; then
+              echo '<details><summary>Raw JSON</summary>'
+              echo ""
+              echo '```json'
+              cat "$FILE"
+              echo '```'
+              echo ""
+              echo '</details>'
+            else
+              echo "Raw JSON is $SIZE bytes and exceeds the comment size limit; see the attached artifact."
+            fi
+          } > comment-body.md
+          gh issue comment 6 --repo "$REPO" --body-file comment-body.md
