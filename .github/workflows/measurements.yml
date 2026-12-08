@@ -8,6 +8,12 @@ on:
         required: false
         default: 'full'
         type: string
+  push:
+    branches:
+      - main
+    paths:
+      - 'benchmarks/**'
+      - '.github/workflows/measurements.yml'
   pull_request:
     paths:
       - 'benchmarks/**'
@@ -35,7 +41,7 @@ jobs:
         run: >-
           dotnet run --project benchmarks/ERP.Measurements/ERP.Measurements.csproj
           --configuration Release --no-build --
-          ${{ inputs.mode == 'full' && 'full' || 'quick' }}
+          ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
       - name: Upload results artifact
         uses: actions/upload-artifact@v4
         with:
@@ -43,11 +49,11 @@ jobs:
           path: measurements-results/*.json
           if-no-files-found: error
       - name: Post results to issue 6
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
