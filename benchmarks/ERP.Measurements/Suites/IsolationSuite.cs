@@ -146,6 +146,7 @@ public class IsolationSuite : IMeasurementSuite
             ["scenario"] = "unload-and-leak-check",
             ["pluginCount"] = count,
             ["instantiated"] = weakRefs.Count,
+            ["alcMetricsAvailable"] = AlcCounter.Available,
             ["collectibleAlcBaseline"] = baselineCollectibleAlc,
             ["collectibleAlcAfterLoad"] = collectibleAfterLoad,
             ["collectibleAlcAfterUnload"] = collectibleAfterUnload,

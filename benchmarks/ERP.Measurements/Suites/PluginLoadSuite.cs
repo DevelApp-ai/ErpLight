@@ -119,6 +119,7 @@ public class PluginLoadSuite : IMeasurementSuite
             ["instantiatedCount"] = loadedCount,
             ["instantiationFailures"] = failed,
             ["instantiationFailureEvents"] = host.InstantiationFailures.Count,
+            ["alcMetricsAvailable"] = AlcCounter.Available,
             ["alcDeltaAfterLoad"] = alcDeltaAfterLoad,
             ["unloadMs"] = unloadMs,
             ["alcDeltaAfterUnload"] = alcDeltaAfterUnload,
