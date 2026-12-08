@@ -90,10 +90,8 @@ public class PluginLoadSuite : IMeasurementSuite
 
         double? unloadMs = null;
         int? alcDeltaAfterUnload = null;
-        int? weakRefsAlive = null;
         if (unloadCheck)
         {
-            var weakRefs = instantiated.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
             instantiated.Clear();
             stopwatch.Restart();
             host.Loader.UnloadAllPlugins();
@@ -104,7 +102,6 @@ public class PluginLoadSuite : IMeasurementSuite
             GC.Collect();
             unloadMs = Stats.Round(stopwatch.Elapsed.TotalMilliseconds);
             alcDeltaAfterUnload = AlcCounter.Count() - baselineAlc;
-            weakRefsAlive = weakRefs.Count(r => r.IsAlive);
         }
 
         return new Dictionary<string, object?>
@@ -123,7 +120,7 @@ public class PluginLoadSuite : IMeasurementSuite
             ["alcDeltaAfterLoad"] = alcDeltaAfterLoad,
             ["unloadMs"] = unloadMs,
             ["alcDeltaAfterUnload"] = alcDeltaAfterUnload,
-            ["pluginAssemblyWeakRefsAliveAfterUnload"] = weakRefsAlive
+            ["notes"] = "Assembly leak verification lives in the isolation-correctness suite: this run deliberately keeps the discovered plugin tuples (Type references) and the factory alive, so a weak-reference check here would only measure the factory's by-design retention."
         };
     }
 }
