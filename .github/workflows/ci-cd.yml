@@ -54,7 +54,7 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --settings coverlet.runsettings
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
@@ -63,6 +63,37 @@ jobs:
         files: '**/coverage.cobertura.xml'
         fail_ci_if_error: false
         
+    - name: Enforce coverage threshold
+      # PRT-1 (#52): fail the lane when total line coverage drops below
+      # COVERAGE_THRESHOLD. The measured value is emitted as a warning
+      # annotation so the threshold can be ratcheted up over time.
+      if: matrix.os == 'ubuntu-latest'
+      shell: bash
+      env:
+        COVERAGE_THRESHOLD: '10'
+      run: |
+        python3 - <<'PY'
+        import glob, sys, xml.etree.ElementTree as ET
+        files = glob.glob('**/coverage.cobertura.xml', recursive=True)
+        if not files:
+            print('::error::No coverage.cobertura.xml produced by the test run')
+            sys.exit(1)
+        covered = valid = 0
+        for f in files:
+            root = ET.parse(f).getroot()
+            covered += int(float(root.get('lines-covered', '0')))
+            valid += int(float(root.get('lines-valid', '0')))
+        if valid == 0:
+            print('::error::Coverage report has zero valid lines')
+            sys.exit(1)
+        pct = 100.0 * covered / valid
+        threshold = float(__import__('os').environ['COVERAGE_THRESHOLD'])
+        print(f'::warning::Measured total line coverage: {pct:.1f}% (gate: {threshold:.0f}%)')
+        if pct < threshold:
+            print(f'::error::Coverage {pct:.1f}% is below the gate {threshold:.0f}%')
+            sys.exit(1)
+        print(f'Coverage gate passed: {pct:.1f}% >= {threshold:.0f}%')
+        PY
     - name: Build plugins for runtime loading demo
       run: |
         dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release

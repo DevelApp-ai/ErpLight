@@ -27,7 +27,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Expand unit tests for host behavior (event routing)
 - [x] Add integration tests for host readiness endpoints and request correlation
 - [ ] Add regression tests for critical business workflows
-- [x] Add coverage thresholds and fail CI when below threshold — coverlet.runsettings line-coverage threshold wired into the CI test step (#52)
+- [x] Add coverage thresholds and fail CI when below threshold — post-test gate on the cobertura report (COVERAGE_THRESHOLD env in ci-cd.yml), measured value emitted as an annotation for ratcheting (#52)
 
 ## Phase 6 — Observability
 - [x] Add correlation IDs for request tracing baseline
