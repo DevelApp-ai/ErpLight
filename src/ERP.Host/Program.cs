@@ -118,7 +118,7 @@ builder.Services.AddAuthorization(options =>
     // Define policies
     options.AddPolicy("RequireAdmin", policy => policy.RequireRole("Admin"));
     options.AddPolicy("RequireManager", policy => policy.RequireRole("Admin", "Manager"));
-    
+
     // Default fallback policy - require authentication for API endpoints
     // Note: Razor pages use their own [Authorize] attribute
 });
@@ -320,10 +320,10 @@ app.Use(async (context, next) =>
 
     context.Response.Headers[correlationIdHeader] = correlationId;
     context.TraceIdentifier = correlationId;
-    
+
     // Store correlation ID in items for plugin access
     context.Items["CorrelationId"] = correlationId;
-    
+
     await next();
 });
 
