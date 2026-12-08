@@ -13,7 +13,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Replace demo-only in-memory flows with durable application services — per-plugin data modules with EF Core persistence (M7/M8)
 
 ## Phase 3 — Security
-- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin `Plugin-{module}` policies on contributed endpoints (M9)
+- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin \`Plugin-{module}\` policies on contributed endpoints (M9)
 - [x] Enforce plugin trust policy baseline (allowlist + version compatibility) — RPCF 2.1.22 security validator, factory allowlist (M2)
 - [x] Add secret management and environment-based config hardening — OpenBao KV with placeholder-filled DSN, fail-fast (M3, TDS v2.0 §4.2)
 - [x] Add dependency and container vulnerability scanning policy — quality-gates lane (dependency review + Trivy fs) and Trivy scan of PR-built images; policy in docs/Vulnerability-Scanning-Policy.md (#52)
@@ -26,7 +26,7 @@ This checklist tracks implementation progress from the production-readiness asse
 ## Phase 5 — Testing
 - [x] Expand unit tests for host behavior (event routing)
 - [x] Add integration tests for host readiness endpoints and request correlation
-- [ ] Add regression tests for critical business workflows
+- [x] Add regression tests for critical business workflows (host-level order lifecycle, inventory reorder and finance dunning via CriticalWorkflowRegressionTests) (#48)
 - [x] Add coverage thresholds and fail CI when below threshold — post-test gate on the cobertura report (COVERAGE_THRESHOLD=50 in ci-cd.yml; measured 57.5% on 2026-12-08, emitted as an annotation for ratcheting) (#52)
 
 ## Phase 6 — Observability
