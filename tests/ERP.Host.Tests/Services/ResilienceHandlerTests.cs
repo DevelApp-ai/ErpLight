@@ -104,7 +104,7 @@ public class ResilienceHandlerTests
         await client.GetAsync("http://localhost/"); // failure 1
         await client.GetAsync("http://localhost/"); // failure 2 -> breaker opens
 
-        await Assert.ThrowsAsync<BrokenCircuitException>(() => client.GetAsync("http://localhost/"));
+        await Assert.ThrowsAnyAsync<BrokenCircuitException>(() => client.GetAsync("http://localhost/")); // generic breaker throws BrokenCircuitException<HttpResponseMessage>
         Assert.Equal(2, inner.Calls); // the blocked call never reached the backend
     }
 
