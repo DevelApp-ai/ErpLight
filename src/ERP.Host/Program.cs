@@ -58,12 +58,12 @@ builder.Services.AddSwaggerGen();
 if (zitadelOptions.IsConfigured)
 {
     builder.Services.AddSingleton(zitadelOptions);
-    builder.Services.AddHttpClient<ZitadelHealthCheck>().AddExternalCallResilience("zitadel"); // PRT-2 (#53)
+    AddExternalCallResilience(builder.Services.AddHttpClient<ZitadelHealthCheck>(), "zitadel"); // PRT-2 (#53)
     builder.Services.AddHealthChecks().AddCheck<ZitadelHealthCheck>("zitadel", tags: new[] { "ready" });
 }
 if (openBaoOptions.Enabled)
 {
-    builder.Services.AddHttpClient<OpenBaoHealthCheck>().AddExternalCallResilience("openbao"); // PRT-2 (#53)
+    AddExternalCallResilience(builder.Services.AddHttpClient<OpenBaoHealthCheck>(), "openbao"); // PRT-2 (#53)
     builder.Services.AddHealthChecks().AddCheck<OpenBaoHealthCheck>("openbao", tags: new[] { "ready" });
 }
 
@@ -136,7 +136,7 @@ string? openBaoConnectionString = null;
 if (openBaoOptions.Enabled)
 {
     builder.Services.AddSingleton(openBaoOptions);
-    builder.Services.AddHttpClient<IOpenBaoClient, OpenBaoClient>().AddExternalCallResilience("openbao"); // PRT-2 (#53)
+    AddExternalCallResilience(builder.Services.AddHttpClient<IOpenBaoClient, OpenBaoClient>(), "openbao"); // PRT-2 (#53)
 
     using var bootstrapHttp = new HttpClient();
     IOpenBaoClient bootstrapClient = new OpenBaoClient(bootstrapHttp, openBaoOptions, NullLogger<OpenBaoClient>.Instance);
@@ -195,7 +195,7 @@ if (jobsEnabled)
 builder.Services.Configure<PostmasterOptions>(builder.Configuration.GetSection(PostmasterOptions.SectionName));
 if (postmasterOptions.IsConfigured)
 {
-    builder.Services.AddHttpClient<PostmasterTransport>().AddExternalCallResilience("postmaster") // PRT-2 (#53)
+    AddExternalCallResilience(builder.Services.AddHttpClient<PostmasterTransport>(), "postmaster") // PRT-2 (#53)
         .ConfigureHttpClient(client =>
         {
             client.BaseAddress = new Uri(postmasterOptions.BaseUrl.TrimEnd('/') + "/");
