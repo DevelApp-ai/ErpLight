@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DevelApp.RuntimePluggableClassFactory.FilePlugin;
+using ERP.SharedKernel.Contracts;
 using DevelApp.Utility.Model;
 using Microsoft.Extensions.DependencyInjection;
 
