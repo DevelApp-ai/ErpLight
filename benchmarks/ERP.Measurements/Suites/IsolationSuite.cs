@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using DevelApp.RuntimePluggableClassFactory;
+using DevelApp.RuntimePluggableClassFactory.FilePlugin;
+using DevelApp.RuntimePluggableClassFactory.Security;
 using ERP.Host.Services;
 using ERP.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -108,51 +111,85 @@ public class IsolationSuite : IMeasurementSuite
 
     private static async Task<object> UnloadLeakScenarioAsync(int count)
     {
-        using var host = BenchPluginHost.Create("iso-unload");
-        for (var i = 1; i <= count; i++)
+        var root = BenchDirs.Create("iso-unload");
+        try
         {
-            PluginEmitter.EmitPlugin(Path.Combine(host.Root, "P" + i), 700 + i);
-        }
-        var baselineCollectibleAlc = AlcCounter.CountCollectible();
-        await host.AllowAllDiscoveredAndRefreshAsync();
-
-        var instances = new List<IPluginModule>();
-        for (var i = 1; i <= count; i++)
-        {
-            var instance = host.Factory.GetInstance(PluginEmitter.ModuleFor(700 + i), PluginEmitter.NameFor(700 + i));
-            if (instance != null)
+            for (var i = 1; i <= count; i++)
             {
-                instances.Add(instance);
+                PluginEmitter.EmitPlugin(Path.Combine(root, "P" + i), 700 + i);
             }
+
+            List<WeakReference> weakRefs;
+            int instantiated;
+            int refreshCount;
+            double unloadMs;
+            int weakAliveWithFactoryAlive;
+            {
+                // Local scope: loader, factory, and the discovered plugin tuples (which
+                // hold Type references) all go out of scope before the second check, so
+                // the runtime can actually reclaim plugin assemblies if they are collectible.
+                var securitySettings = new PluginSecuritySettings();
+                securitySettings.AddTrustedPath(root);
+                var validator = new DefaultPluginSecurityValidator(securitySettings);
+                var loader = new FilePluginLoader<IPluginModule>(new Uri(root), validator);
+                var factory = new PluginClassFactory<IPluginModule>(loader);
+                var possible = (await factory.GetPossiblePlugins()).ToList();
+                foreach (var p in possible)
+                {
+                    factory.AllowPlugin(p.moduleName.ToString(), p.pluginName.ToString(), p.version);
+                }
+                var refresh = await factory.RefreshPluginsAsync();
+                refreshCount = refresh.Count;
+
+                var instances = new List<IPluginModule>();
+                foreach (var p in possible)
+                {
+                    var instance = factory.GetInstance(p.moduleName.ToString(), p.pluginName.ToString());
+                    if (instance != null)
+                    {
+                        instances.Add(instance);
+                    }
+                }
+                instantiated = instances.Count;
+                weakRefs = instances.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
+                instances.Clear();
+                possible.Clear();
+
+                var stopwatch = Stopwatch.StartNew();
+                loader.UnloadAllPlugins();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                unloadMs = stopwatch.Elapsed.TotalMilliseconds;
+                weakAliveWithFactoryAlive = weakRefs.Count(r => r.IsAlive);
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var weakAliveAfterRelease = weakRefs.Count(r => r.IsAlive);
+
+            return new Dictionary<string, object?>
+            {
+                ["scenario"] = "unload-and-leak-check",
+                ["pluginCount"] = count,
+                ["instantiated"] = instantiated,
+                ["refreshCount"] = refreshCount,
+                ["unloadMs"] = Stats.Round(unloadMs),
+                ["pluginAssemblyWeakRefsAliveAfterUnloadFactoryAlive"] = weakAliveWithFactoryAlive,
+                ["pluginAssemblyWeakRefsAliveAfterFactoryReleased"] = weakAliveAfterRelease,
+                ["alcMetricsAvailable"] = AlcCounter.Available,
+                ["assembliesReclaimedAfterFactoryRelease"] = weakAliveAfterRelease == 0,
+                ["notes"] = "Phase 1 checks whether plugin assemblies are released while the factory and loader are still referenced (they hold plugin metadata by design, so assemblies can remain reachable). Phase 2 drops every reference to the loader, factory, and discovered plugin tuples, then re-checks: a zero here means the collectible contexts actually release the plugin assemblies."
+            };
         }
-        var weakRefs = instances.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
-        var collectibleAfterLoad = AlcCounter.CountCollectible();
-        instances.Clear();
-
-        var stopwatch = Stopwatch.StartNew();
-        host.Loader.UnloadAllPlugins();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var unloadMs = stopwatch.Elapsed.TotalMilliseconds;
-
-        var collectibleAfterUnload = AlcCounter.CountCollectible();
-        var weakRefsAlive = weakRefs.Count(r => r.IsAlive);
-
-        return new Dictionary<string, object?>
+        finally
         {
-            ["scenario"] = "unload-and-leak-check",
-            ["pluginCount"] = count,
-            ["instantiated"] = weakRefs.Count,
-            ["alcMetricsAvailable"] = AlcCounter.Available,
-            ["collectibleAlcBaseline"] = baselineCollectibleAlc,
-            ["collectibleAlcAfterLoad"] = collectibleAfterLoad,
-            ["collectibleAlcAfterUnload"] = collectibleAfterUnload,
-            ["unloadMs"] = Stats.Round(unloadMs),
-            ["pluginAssemblyWeakRefsAliveAfterUnload"] = weakRefsAlive,
-            ["assembliesLeaked"] = weakRefsAlive > 0
-        };
+            BenchDirs.DeleteBestEffort(root);
+        }
     }
 }
