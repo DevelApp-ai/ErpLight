@@ -8,6 +8,7 @@ using ERP.Host.Services.Jobs;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
 using ERP.Host.Services.Postmaster;
+using ERP.Host.Services.Resilience;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
@@ -57,12 +58,12 @@ builder.Services.AddSwaggerGen();
 if (zitadelOptions.IsConfigured)
 {
     builder.Services.AddSingleton(zitadelOptions);
-    builder.Services.AddHttpClient<ZitadelHealthCheck>();
+    builder.Services.AddHttpClient<ZitadelHealthCheck>().AddExternalCallResilience("zitadel"); // PRT-2 (#53)
     builder.Services.AddHealthChecks().AddCheck<ZitadelHealthCheck>("zitadel", tags: new[] { "ready" });
 }
 if (openBaoOptions.Enabled)
 {
-    builder.Services.AddHttpClient<OpenBaoHealthCheck>();
+    builder.Services.AddHttpClient<OpenBaoHealthCheck>().AddExternalCallResilience("openbao"); // PRT-2 (#53)
     builder.Services.AddHealthChecks().AddCheck<OpenBaoHealthCheck>("openbao", tags: new[] { "ready" });
 }
 
@@ -72,6 +73,7 @@ builder.Services.AddSingleton<PersistenceMigrationService>();
 builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ICorrelationIdService, CorrelationIdService>();
+builder.Services.AddSingleton<ResilienceService>(); // PRT-2 (#53): retry/timeout/circuit-breaker building blocks
 
 // Add Identity and Authentication
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
@@ -134,7 +136,7 @@ string? openBaoConnectionString = null;
 if (openBaoOptions.Enabled)
 {
     builder.Services.AddSingleton(openBaoOptions);
-    builder.Services.AddHttpClient<IOpenBaoClient, OpenBaoClient>();
+    builder.Services.AddHttpClient<IOpenBaoClient, OpenBaoClient>().AddExternalCallResilience("openbao"); // PRT-2 (#53)
 
     using var bootstrapHttp = new HttpClient();
     IOpenBaoClient bootstrapClient = new OpenBaoClient(bootstrapHttp, openBaoOptions, NullLogger<OpenBaoClient>.Instance);
@@ -193,7 +195,7 @@ if (jobsEnabled)
 builder.Services.Configure<PostmasterOptions>(builder.Configuration.GetSection(PostmasterOptions.SectionName));
 if (postmasterOptions.IsConfigured)
 {
-    builder.Services.AddHttpClient<PostmasterTransport>()
+    builder.Services.AddHttpClient<PostmasterTransport>().AddExternalCallResilience("postmaster") // PRT-2 (#53)
         .ConfigureHttpClient(client =>
         {
             client.BaseAddress = new Uri(postmasterOptions.BaseUrl.TrimEnd('/') + "/");
@@ -359,6 +361,14 @@ MapClusterHealthEndpoint("/health", null);
 
 // G4 helper: the anonymous probe exemption is explicit opt-in ("true"/"1"),
 // never a default.
+// PRT-2 (#53): wrap every outbound external call in per-attempt timeout +
+// retry (exponential backoff + jitter) + circuit breaker. One breaker per
+// backend, so one broken dependency does not trip the others. The bootstrap
+// OpenBao login above deliberately stays fail-fast (no handler attached).
+IHttpClientBuilder AddExternalCallResilience(IHttpClientBuilder clientBuilder, string backend)
+    => clientBuilder.AddHttpMessageHandler(sp => new ResilienceHandler(
+        ResiliencePolicies.CreateExternalCallPolicy(backend, logger: sp.GetRequiredService<ILogger<ResilienceHandler>>())));
+
 static bool IsTruthy(string? value) =>
     value is not null &&
     (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Trim().Equals("1"));

@@ -20,7 +20,7 @@ This checklist tracks implementation progress from the production-readiness asse
 
 ## Phase 4 — Reliability
 - [x] Add health checks, startup/readiness probes, and graceful shutdown validation baseline — /health/live + /health/ready + /health (M13, G4 opt-in anonymous)
-- [ ] Add retry/timeouts/circuit-breaker patterns for external operations
+- [x] Add retry/timeouts/circuit-breaker patterns for external operations — Polly policy (per-attempt timeout + backoff retry + circuit breaker, one per backend) on all external HttpClients (Zitadel, OpenBao, Postmaster); ResilienceService registered in DI (#53)
 - [ ] Define backup, restore, and disaster recovery runbooks
 
 ## Phase 5 — Testing
