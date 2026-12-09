@@ -22,6 +22,13 @@ The repo uses GitHub Actions (`.github/workflows/`):
   of ErpLight and ErpLight-Plugin. The step fails on a missing/mis-scoped
   `DOCS_DISPATCH_PAT` secret or a non-204 response, so a broken docs release can
   never hide behind a green run
+- `promote.yml`: manual environment promotion (staging/prod, #50). Dispatch
+  it with `environment=staging|prod`; the job runs in the matching GitHub
+  environment (prod requires reviewer approval), applies the kustomize
+  overlay for that environment and helm-upgrades with the per-environment
+  values file (`deploy/helm/erplight/values-staging.yaml` /
+  `values-prod.yaml`); prod pins the resolved image digest. Runbook:
+  `docs/Environment-Promotion.md`
 - Codecov upload on the Ubuntu leg
 
 Plugin packages are NOT built here: they are packed, signed and published by
@@ -123,6 +130,10 @@ packaging in [`deploy/`](../deploy/):
   work
 - **Environments**: the k3s rig (`develapp-k8s-testkit`) for dev/CI validation,
   then the three Talos production clusters (org decision #9)
+- **Promotion**: dev (local) is gated by PR CI; staging (rig) and prod
+  (Talos) are promoted by the `promote.yml` workflow into the GitHub
+  environments `staging`/`prod` with per-environment Helm values; runbook
+  `docs/Environment-Promotion.md`
 
 See [`deploy/README.md`](../deploy/README.md) for the full rig and production
 flows.

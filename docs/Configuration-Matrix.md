@@ -9,7 +9,7 @@ Precedence: environment variables > `appsettings.{Environment}.json` >
 Environments: **dev** = local `dotnet run` (launchSettings ports 5181/7068,
 ASPNETCORE_ENVIRONMENT=Development), **staging** = the k3s rig
 (develapp-k8s-testkit), **prod** = the three Talos clusters (org decision #9).
-The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
+The promotion flow dev -> staging -> prod is PRT-5 #50: `promote.yml` into GitHub environments staging/prod with per-environment Helm values (`deploy/helm/erplight/values-staging.yaml` / `values-prod.yaml`); runbook `docs/Environment-Promotion.md`.
 
 ## Application configuration keys
 

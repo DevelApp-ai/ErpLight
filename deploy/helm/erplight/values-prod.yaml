@@ -1,0 +1,54 @@
+# Production values (3x Talos, org decision #9) - PRT-5 (#50) promotion
+# input for .github/workflows/promote.yml with environment=prod.
+# The workflow always adds --set image.tag=v{version} --set image.digest=<sha256>
+# (digest pin mandatory on prod); this file ships digest empty on purpose.
+
+image:
+  tag: "v1.4.0"   # overridden by --set image.tag=v{version} at promote time
+  digest: ""      # mandatory at promote time via --set image.digest
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: erplight.org
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: erplight-tls
+      hosts:
+        - erplight.org
+
+zitadel:
+  # One Zitadel project per environment (TDS v2.0 §4.2, decision #70);
+  # authority/projectId/apiAudience come from the prod environment secrets.
+  enabled: true
+  inClusterAddress: "http://zitadel:8080"
+  authority: ""
+  apiAudience: ""
+  projectId: ""
+
+externalSecret:
+  # ESO sync of erplight/host/db for workloads without a native OpenBao
+  # client (e.g. PJR's API key).
+  enabled: true
+
+networkPolicy:
+  # Talos default service CIDR; patch at promote time if the cluster differs.
+  apiServerCidr: "10.96.0.0/12"
+  zitadel:
+    enabled: true
+
+plugins:
+  persistence:
+    enabled: true
+    size: 5Gi
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
