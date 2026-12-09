@@ -4,16 +4,16 @@ This checklist tracks implementation progress from the production-readiness asse
 
 ## Phase 1 — Baseline & truth
 - [x] Align docs with actual runtime/framework/testing state
-- [ ] Define production SLOs, non-functional requirements, and acceptance gates
-- [ ] Create a release checklist (security, test, migration, rollback)
+- [x] Define production SLOs, non-functional requirements, and acceptance gates (docs/SLOs-NFRs-Acceptance-Gates.md, #49)
+- [x] Create a release checklist for security, test, migration and rollback (docs/Release-Checklist.md, #49)
 
 ## Phase 2 — Architecture hardening
 - [x] Introduce persistent storage and migration strategy per module — PostgreSQL, schema-per-plugin, auto-migrate at startup (M4, TDS v2.0 §4.3)
-- [ ] Define transactional boundaries and consistency model across plugins
+- [x] Define transactional boundaries and consistency model across plugins (design note docs/Consistency-Model.md, #49)
 - [x] Replace demo-only in-memory flows with durable application services — per-plugin data modules with EF Core persistence (M7/M8)
 
 ## Phase 3 — Security
-- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin \`Plugin-{module}\` policies on contributed endpoints (M9)
+- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin «Plugin-{module}\ policies on contributed endpoints (M9)
 - [x] Enforce plugin trust policy baseline (allowlist + version compatibility) — RPCF 2.1.22 security validator, factory allowlist (M2)
 - [x] Add secret management and environment-based config hardening — OpenBao KV with placeholder-filled DSN, fail-fast (M3, TDS v2.0 §4.2)
 - [x] Add dependency and container vulnerability scanning policy — quality-gates lane (dependency review + Trivy fs) and Trivy scan of PR-built images; policy in docs/Vulnerability-Scanning-Policy.md (#52)
@@ -21,7 +21,7 @@ This checklist tracks implementation progress from the production-readiness asse
 ## Phase 4 — Reliability
 - [x] Add health checks, startup/readiness probes, and graceful shutdown validation baseline — /health/live + /health/ready + /health (M13, G4 opt-in anonymous)
 - [x] Add retry/timeouts/circuit-breaker patterns for external operations — Polly policy (per-attempt timeout + backoff retry + circuit breaker, one per backend) on all external HttpClients (Zitadel, OpenBao, Postmaster); ResilienceService registered in DI (#53)
-- [ ] Define backup, restore, and disaster recovery runbooks
+- [x] Define backup, restore, and disaster recovery runbooks (docs/Backup-Restore-DR-Runbook.md, #49)
 
 ## Phase 5 — Testing
 - [x] Expand unit tests for host behavior (event routing)
@@ -41,6 +41,6 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Validate deployment artifact strategy (container or package-based) — container image + Helm/kustomize topology, M13 (TDS v2.0 §4.11); image lane in CI, rig validation via develapp-k8s-testkit
 
 ## Phase 8 — Operability
-- [ ] Create operational docs (runbook, on-call, incident process)
-- [ ] Add configuration matrix for all environments
+- [x] Create operational docs: runbook, on-call, incident process (docs/Operations-Runbook.md, #49)
+- [x] Add configuration matrix for all environments (docs/Configuration-Matrix.md, #49)
 - [ ] Perform staging load and failover tests before first production cutover
