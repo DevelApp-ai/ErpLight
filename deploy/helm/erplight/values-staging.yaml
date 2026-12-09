@@ -1,0 +1,39 @@
+# Staging values (k3s rig, develapp-k8s-testkit) - PRT-5 (#50) promotion
+# input for .github/workflows/promote.yml with environment=staging.
+# Applied on top of values.yaml; the workflow adds --set image.tag=v{version}.
+
+image:
+  # Tag only on staging; prod pins the digest.
+  tag: "v1.4.0"
+  digest: ""
+
+ingress:
+  # No public entry on the rig.
+  enabled: false
+
+zitadel:
+  # One Zitadel project per environment (TDS v2.0 §4.2, decision #70). The
+  # rig project wiring (authority/projectId/apiAudience) is passed at promote
+  # time from the staging GitHub environment secrets; when left empty the
+  # host falls back to the local dev JWT scheme.
+  enabled: true
+  inClusterAddress: "http://zitadel:8080"
+  authority: ""
+  apiAudience: ""
+  projectId: ""
+
+networkPolicy:
+  # k3s default service CIDR.
+  apiServerCidr: "10.43.0.0/16"
+  zitadel:
+    enabled: true
+
+plugins:
+  persistence:
+    enabled: true
+    size: 1Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi

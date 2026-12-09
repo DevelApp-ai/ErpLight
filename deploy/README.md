@@ -108,3 +108,30 @@ kubectl -n erplight get networkpolicy  # default-deny + allows
    with digest-pinned `image.digest`, Zitadel wired (`zitadel.enabled=true`),
    ingress + TLS on, and the workload moves carrying
    `KubeConfigPath`/`KubeContext` (PJR #19) for scheduled triggers.
+
+## Promotion flow (dev → staging → prod, PRT-5 #50)
+
+Environments: **dev** = local `dotnet run` (gated by PR CI), **staging** =
+this k3s rig, **prod** = the three Talos clusters (org decision #9). Promotion
+is driven by `.github/workflows/promote.yml` (manual dispatch) into the
+matching **GitHub environment** (`staging` / `prod`), which holds the
+per-cluster `KUBE_CONFIG` secret and `RUNNER` variable (staging needs a
+self-hosted runner on the rig machine; GitHub-hosted runners cannot reach the
+rig):
+
+- staging (rig): dispatch "Promote (staging → prod)" with environment=staging
+- prod (Talos): dispatch with environment=prod; the prod environment's required
+  reviewers approve the run
+
+The workflow applies the matching kustomize overlay (`overlays/k3s` /
+`overlays/talos`), then runs `helm upgrade --install` with the
+per-environment values file (`helm/erplight/values-staging.yaml` /
+`values-prod.yaml`) and the image
+`ghcr.io/develapp-ai/erplight-host:v{version}`; on prod it additionally pins
+the resolved `image.digest` (mandatory; `:latest` is never rendered). The
+version defaults to the SharedKernel package version on `main`; pass the
+`version` input to roll back to an older image. Rollout status plus
+`/health/live` and `/health/ready` smoke checks run in the same job.
+
+Full setup and operation runbook (GitHub environments, required reviewers,
+Zitadel project per environment, rollback): `docs/Environment-Promotion.md`.

@@ -44,8 +44,7 @@ SharedKernel package version) plus the pinned plugin packages
 
 ## 5. Deploy (Talos production)
 
-- [ ] `helm upgrade` with the digest-pinned image and prod values (ingress +
-      TLS on, Zitadel enabled)
+- [ ] Promotion executed via the Promote workflow (`promote.yml`, prod GitHub environment with required reviewers, per `docs/Environment-Promotion.md`): digest-pinned image, prod values (ingress + TLS on, Zitadel enabled)
 - [ ] Plugins staged onto the plugins PVC from the pinned packages
 - [ ] `kubectl rollout status` clean; `/health/live` and `/health/ready` 200
       on all pods

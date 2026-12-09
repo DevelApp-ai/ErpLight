@@ -36,7 +36,7 @@ This checklist tracks implementation progress from the production-readiness asse
 
 ## Phase 7 — CI/CD & Release
 - [x] Add lint/static analysis quality gates and enforce branch protections — CodeQL + quality-gates lane (dependency review, Trivy, dotnet format verify) in CI; branch protection enforced as repo/org setting (decisions #28/#29) (#52)
-- [ ] Add environment promotion flow (dev → staging → prod)
+- [x] Add environment promotion flow (dev → staging → prod) — promote.yml + GitHub environments staging/prod + per-environment Helm values (values-staging/values-prod); runbook docs/Environment-Promotion.md (#50)
 - [x] Add automated versioning/changelog/release notes — release automation cuts the GitHub Release and publishes in the #73 order
 - [x] Validate deployment artifact strategy (container or package-based) — container image + Helm/kustomize topology, M13 (TDS v2.0 §4.11); image lane in CI, rig validation via develapp-k8s-testkit
 

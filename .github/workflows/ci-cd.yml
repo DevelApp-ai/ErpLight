@@ -142,6 +142,15 @@ jobs:
 
     - name: Helm template (default values must render)
       run: helm template erplight deploy/helm/erplight > /dev/null
+    - name: Helm template (per-environment values must render)
+      # PRT-5 (#50): values-staging.yaml / values-prod.yaml are the inputs of
+      # promote.yml; they must render exactly like the default values.
+      run: |
+        for f in deploy/helm/erplight/values-*.yaml; do
+          echo "Rendering with $f"
+          helm template erplight deploy/helm/erplight -f "$f" > /dev/null
+        done
+
 
     - name: Kustomize build (k3s rig overlay)
       run: kubectl kustomize deploy/kustomize/overlays/k3s > /dev/null

@@ -1,0 +1,133 @@
+name: Promote (staging → prod)
+
+# PRT-5 (#50), Production-Readiness-TODO Phase 7: environment promotion flow
+# dev → staging → prod.
+#
+#   dev     = local dotnet run, gated by PR CI (ci-cd.yml) itself
+#   staging = the k3s rig (develapp-k8s-testkit); GitHub-hosted runners cannot
+#             reach the rig, so the staging GitHub environment sets the
+#             variable RUNNER to a self-hosted runner on the rig machine
+#   prod    = the three Talos clusters (org decision #9), gated by the prod
+#             GitHub environment's required reviewers
+#
+# Each target GitHub environment (staging, prod) carries:
+#   secret   KUBE_CONFIG  - kubeconfig for that cluster (never logged)
+#   variable RUNNER       - runner label(s), e.g. self-hosted,linux,erplight-rig
+#   optional secrets ZITADEL_AUTHORITY / ZITADEL_PROJECT_ID /
+#   ZITADEL_API_AUDIENCE - per-environment identity wiring (one Zitadel
+#   project per environment, TDS v2.0 §4.2, decision #70)
+#
+# The promoted image is ghcr.io/develapp-ai/erplight-host:v{version} (cut by
+# the ci-cd.yml image lane on main). prod always pins the resolved digest via
+# image.digest; :latest is never rendered. Full runbook:
+# docs/Environment-Promotion.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (must match a GitHub environment name)'
+        required: true
+        type: choice
+        options: [staging, prod]
+      version:
+        description: 'Version to promote (image tag v{version}); empty = SharedKernel package version on main'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: promote-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote to ${{ inputs.environment }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    environment: ${{ inputs.environment }}
+    env:
+      IMAGE: ghcr.io/develapp-ai/erplight-host
+      TARGET_ENV: ${{ inputs.environment }}
+      INPUT_VERSION: ${{ inputs.version }}
+      ZITADEL_AUTHORITY: ${{ secrets.ZITADEL_AUTHORITY }}
+      ZITADEL_PROJECT_ID: ${{ secrets.ZITADEL_PROJECT_ID }}
+      ZITADEL_API_AUDIENCE: ${{ secrets.ZITADEL_API_AUDIENCE }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup Helm
+      uses: azure/setup-helm@v4
+
+    - name: Resolve version
+      shell: bash
+      run: |
+        VERSION="$INPUT_VERSION"
+        if [ -z "$VERSION" ]; then
+          VERSION=$(grep -oP '(?<=<Version>)[^<]+' src/ERP.SharedKernel/ERP.SharedKernel.csproj | head -n1)
+        fi
+        if [ -z "$VERSION" ]; then
+          echo "::error::Could not resolve a version (input empty and no <Version> in ERP.SharedKernel.csproj)"
+          exit 1
+        fi
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Promoting $IMAGE:v$VERSION to $TARGET_ENV"
+
+    - name: Resolve image digest
+      shell: bash
+      run: |
+        DIGEST=$(docker buildx imagetools inspect "$IMAGE:v$VERSION" --format '{{json .}}' | jq -r '.digest')
+        if [ -z "$DIGEST" ] || [ "$DIGEST" = "null" ]; then
+          echo "::error::Could not resolve the digest of $IMAGE:v$VERSION (image missing on GHCR?)"
+          exit 1
+        fi
+        echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
+        echo "Resolved digest $DIGEST"
+
+    - name: Write kubeconfig from environment secret
+      shell: bash
+      env:
+        KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+      run: |
+        if [ -z "$KUBE_CONFIG" ]; then
+          echo "::error::KUBE_CONFIG secret is missing in the '$TARGET_ENV' GitHub environment"
+          exit 1
+        fi
+        mkdir -p "$RUNNER_TEMP/kube"
+        printf '%s' "$KUBE_CONFIG" > "$RUNNER_TEMP/kube/config"
+        chmod 600 "$RUNNER_TEMP/kube/config"
+        echo "KUBECONFIG=$RUNNER_TEMP/kube/config" >> "$GITHUB_ENV"
+
+    - name: Apply infra tier (kustomize overlay for the environment)
+      shell: bash
+      run: |
+        case "$TARGET_ENV" in
+          staging) OVERLAY=deploy/kustomize/overlays/k3s ;;
+          prod)    OVERLAY=deploy/kustomize/overlays/talos ;;
+          *) echo "::error::No overlay mapping for environment '$TARGET_ENV'"; exit 1 ;;
+        esac
+        kubectl apply -k "$OVERLAY"
+
+    - name: Helm upgrade with per-environment values
+      shell: bash
+      run: |
+        SET_ARGS=(--set image.tag="v$VERSION")
+        if [ "$TARGET_ENV" = "prod" ]; then
+          # Digest pin is mandatory on prod (TDS digest-pin discipline).
+          SET_ARGS+=(--set image.digest="$DIGEST")
+        fi
+        if [ -n "$ZITADEL_PROJECT_ID" ]; then
+          SET_ARGS+=(--set zitadel.authority="$ZITADEL_AUTHORITY" --set zitadel.projectId="$ZITADEL_PROJECT_ID" --set zitadel.apiAudience="$ZITADEL_API_AUDIENCE")
+        fi
+        helm upgrade --install erplight deploy/helm/erplight           --namespace erplight --create-namespace           -f "deploy/helm/erplight/values-$TARGET_ENV.yaml"           "${SET_ARGS[@]}"           --wait --timeout 10m
+
+    - name: Rollout status + health smoke
+      shell: bash
+      run: |
+        kubectl -n erplight rollout status deploy/erplight-erplight --timeout=10m
+        kubectl -n erplight exec deploy/erplight-erplight -- wget -qO- http://localhost:8080/health/live
+        kubectl -n erplight exec deploy/erplight-erplight -- wget -qO- http://localhost:8080/health/ready
+        echo "Promotion to $TARGET_ENV finished and healthy (image v$VERSION)"
