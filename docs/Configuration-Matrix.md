@@ -1,12 +1,12 @@
 # ErpLight - Configuration Matrix (all environments)
 
 PRT-4 #49, Production-Readiness-TODO Phase 8. Sources of truth:
-«src/ERP.Host/appsettings.json\ (defaults), environment variables, and the Helm
-chart «deploy/helm/erplight/values.yaml\ (which renders the container's env).
-Precedence: environment variables > «appsettings.{Environment}.json\ >
-«appsettings.json\; in Kubernetes the chart-rendered values win.
+`src/ERP.Host/appsettings.json` (defaults), environment variables, and the Helm
+chart `deploy/helm/erplight/values.yaml` (which renders the container's env).
+Precedence: environment variables > `appsettings.{Environment}.json` >
+`appsettings.json`; in Kubernetes the chart-rendered values win.
 
-Environments: **dev** = local «dotnet run\ (launchSettings ports 5181/7068,
+Environments: **dev** = local `dotnet run` (launchSettings ports 5181/7068,
 ASPNETCORE_ENVIRONMENT=Development), **staging** = the k3s rig
 (develapp-k8s-testkit), **prod** = the three Talos clusters (org decision #9).
 The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
@@ -15,11 +15,11 @@ The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
 
 | Key | dev (local) | staging (k3s rig) | prod (Talos) |
 | --- | --- | --- | --- |
-| ConnectionStrings:DefaultConnection | localhost:5432 default from appsettings.json | OpenBao «{placeholder}\ template filled from secret/erplight/host/db | same, against prod OpenBao HA |
+| ConnectionStrings:DefaultConnection | localhost:5432 default from appsettings.json | OpenBao `{placeholder}` template filled from secret/erplight/host/db | same, against prod OpenBao HA |
 | ASPNETCORE_ENVIRONMENT | Development | Staging | Production |
 | Listen addresses | 5181 (http), 7068 (https) via launchSettings | 8080 in the container | 8080 in the container; ingress-nginx + TLS in front |
 | ERPLIGHT_PLUGIN_DIRECTORY | unset, falls back to PluginSettings:Directory | /app/plugins (PVC mount) | /app/plugins (PVC mount) |
-| PluginSettings:Directory | «plugins\ | rendered to /app/plugins by the chart | same |
+| PluginSettings:Directory | `plugins` | rendered to /app/plugins by the chart | same |
 | PluginSettings:AllowedModules | Party, Products, Orders, Inventory, Finance, HR, Projects | same 7 | same 7 (module set per environment via PVC staging) |
 | PluginSettings:SupportedPluginVersions | 1.0.0 - 1.3.0 | same | same; extend only with a release |
 | PluginSettings:EnforceAllowList | false | true | true |
@@ -37,7 +37,7 @@ The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
 | Outbox:AutoDispatch | false in Development (convention) | true | true |
 | Jobs:Enabled | false in Development (convention) | true | true |
 | Jobs:PollInterval / BatchSize | 5 s / 20 | same | same |
-| Jobs:Schedules | empty by default; examples: dunning-nightly cron «0 0 2 * * ?\, reorder-point interval 900 s | rig set | prod set (per module rollout) |
+| Jobs:Schedules | empty by default; examples: dunning-nightly cron `0 0 2 * * ?`, reorder-point interval 900 s | rig set | prod set (per module rollout) |
 | Postmaster:Enabled / BaseUrl / HubPath / BearerToken / Group / ReconnectDelaySeconds | disabled | opt-in | opt-in |
 
 ## Helm chart values (application tier, deploy/helm/erplight/values.yaml)
@@ -45,7 +45,7 @@ The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
 | values.yaml key | staging | prod |
 | --- | --- | --- |
 | image.tag | v{SharedKernel package version} | v{version} |
-| image.digest | empty | pinned digest, mandatory; «:latest\ is never rendered |
+| image.digest | empty | pinned digest, mandatory; `:latest` is never rendered |
 | ingress.enabled / hosts / tls | false | true (nginx + TLS) |
 | openbao.enabled / address / kubernetesAuthRole | true / http://openbao:8200 / erplight-host | same, against HA OpenBao |
 | connectionString.template / existingSecret | OpenBao template / empty | same |
@@ -60,6 +60,6 @@ The promotion flow dev -> staging -> prod is PRT-5 #50 (GitHub environments).
 
 ## Infra tier (deploy/kustomize)
 
-- «base\: namespace, namespace-wide default-deny, OpenBao, ESO SecretStore,
+- `base`: namespace, namespace-wide default-deny, OpenBao, ESO SecretStore,
   Zitadel.
-- «overlays/k3s\: PostgreSQL StatefulSet (rig). «overlays/talos\: CloudNativePG.
+- `overlays/k3s`: PostgreSQL StatefulSet (rig). `overlays/talos`: CloudNativePG.

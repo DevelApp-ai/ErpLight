@@ -10,17 +10,17 @@ adjusted once the staging load and failover measurements (#51, depends on M13
 | Objective | Target (v0.1) | Measured via |
 | --- | --- | --- |
 | Host availability | 99.9% monthly on the authenticated API surface (5xx rate + readiness) | ingress-nginx access logs, Prometheus once the M13 collector lands (#25) |
-| Pod readiness | «/health/ready\ 200 on every pod within 60 s of start | kubelet probes, «kubectl rollout status\ |
+| Pod readiness | `/health/ready` 200 on every pod within 60 s of start | kubelet probes, `kubectl rollout status` |
 | Plugin API latency (authenticated) | p95 < 500 ms, p99 < 2 s | OpenTelemetry traces (host instruments ASP.NET Core, EF Core and HttpClient) |
-| Job dispatch | due job rows claimed within Jobs:PollInterval (default 5 s); every executed row has an outcome | «jobs.jobs\ (JobStatus, LastOutcomeAtUtc) |
-| Integration event delivery | outbox rows dispatched within 60 s of persist (at-least-once) | «outbox.integration_events\ (Status, NextAttemptAt) |
+| Job dispatch | due job rows claimed within Jobs:PollInterval (default 5 s); every executed row has an outcome | `jobs.jobs` (JobStatus, LastOutcomeAtUtc) |
+| Integration event delivery | outbox rows dispatched within 60 s of persist (at-least-once) | `outbox.integration_events` (Status, NextAttemptAt) |
 
 ## Non-functional requirements (NFRs)
 
 - **Security**: TLS at ingress-nginx; Zitadel JWT in staging/prod (the local dev
   JWT scheme is dev-only); secrets only from OpenBao with fail-fast startup;
   default-deny NetworkPolicies; non-root container (UID 1654); digest-pinned
-  images in prod; per-plugin «Plugin-{module}\ authorization policies on
+  images in prod; per-plugin `Plugin-{module}` authorization policies on
   contributed endpoints; anonymous health probes opt-in default-off (G4).
 - **Resilience**: per-backend Polly policy (10 s per-attempt timeout, 3 retries
   with exponential backoff + jitter, circuit breaker after 5 failures for 30 s)
@@ -29,9 +29,9 @@ adjusted once the staging load and failover measurements (#51, depends on M13
 - **Data**: PostgreSQL only, schema-per-plugin, auto-migrate at startup (M4);
   backups per the [backup/restore/DR runbook](./Backup-Restore-DR-Runbook.md);
   RPO 1 h, RTO 4 h (v0.1 targets, drilled quarterly).
-- **Observability**: «X-Correlation-ID\ on every response; OpenTelemetry
+- **Observability**: `X-Correlation-ID` on every response; OpenTelemetry
   exporters registered (Prometheus, Jaeger/Zipkin, OTLP, console; collector +
-  Grafana dashboards land with M13 #25); PJR-aligned «pjr.job.*\ trace tags on
+  Grafana dashboards land with M13 #25); PJR-aligned `pjr.job.*` trace tags on
   job executions (M12).
 - **Scale**: 7 plugin modules today (Party, Products, Orders, Inventory,
   Finance, HR, Projects); host startup with all plugins loaded < 30 s, measured
@@ -43,7 +43,7 @@ All of these must hold before the first production deploy:
 
 1. Main CI fully green: 3-OS build+test, CodeQL, deploy-manifest lint, image
    lane, and the quality-gates lane (dependency review with no critical
-   advisories, Trivy repo + image scans with no CRITICAL, «dotnet format\
+   advisories, Trivy repo + image scans with no CRITICAL, `dotnet format`
    whitespace verify). See the [DevOps guide](./DevOps-Guide.md) and the
    [vulnerability scanning policy](./Vulnerability-Scanning-Policy.md).
 2. Coverage at or above COVERAGE_THRESHOLD (50, ratcheted up from the measured
@@ -54,5 +54,5 @@ All of these must hold before the first production deploy:
    (#51).
 5. The [release checklist](./Release-Checklist.md) completed and signed off,
    including a rollback rehearsed on staging.
-6. Digest-pinned image («image.digest\) rendered by the chart; «:latest\ is
+6. Digest-pinned image (`image.digest`) rendered by the chart; `:latest` is
    never used.
