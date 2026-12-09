@@ -1,0 +1,35 @@
+# ErpLight ops chain catalog (TDS v2.0 §4.8 R11, ErpLight#26 / M14).
+# Applies ONLY once the Harbormaster operator (LOP3) and the HarborChain CRD
+# exist; deliberately NOT wired into deploy/kustomize overlays.
+# See deploy/harbormaster/README.md.
+apiVersion: harbormaster.develapp.ai/v1
+kind: HarborChain
+metadata:
+  name: erplight-plugin-rollout
+  namespace: harbormaster
+  labels:
+    app.kubernetes.io/part-of: erplight
+    erplight.develapp.ai/chain-class: plugin-rollout
+spec:
+  # Environment-scoped (Harbormaster TDS §2.4): earned in test first; production
+  # only after promotion via HarborPolicy (Harbormaster TDS §3).
+  environments: [test]
+  trigger:
+    decisionClass: erplight.plugin-rollout
+    confidenceGate: high
+  steps:
+    - id: drain-slot
+      description: stop scheduling on the affected plugin slot
+      idempotencyKey: plugin+version+slot
+    - id: deploy-plugin-version
+      description: stage the new plugin version onto the plugins PVC (/app/plugins) or bake into the image
+      idempotencyKey: plugin+version
+    - id: verify-health
+      description: /health/live and /health/ready green after rollout
+      idempotencyKey: plugin+version+rollout
+    - id: report
+      description: write outcome to the decision journal (closes the ladder)
+      idempotencyKey: plugin+version+report
+  rollback:
+    strategy: redeploy-previous-version
+  blast: reversible

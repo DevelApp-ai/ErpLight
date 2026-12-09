@@ -140,3 +140,13 @@ version defaults to the SharedKernel package version on `main`; pass the
 
 Full setup and operation runbook (GitHub environments, required reviewers,
 Zitadel project per environment, rollback): `docs/Environment-Promotion.md`.
+
+## Operations plane: Harbormaster chain catalog (M14, #26)
+
+`deploy/harbormaster/chains/` holds the five ErpLight HarborChain CRs from TDS
+v2.0 §4.8 (plugin rollout, DB migration, ETL/DW refresh, health-event HM-9,
+predictive scaling HM-7/8). They are **not** part of the kustomize overlays and
+are not applied by the promote workflow; they go live only once the Harbormaster
+operator + CRD bundle (LOP3) is installed on a cluster — see
+`deploy/harbormaster/README.md`. All chains start environment-scoped to
+`test`; production requires HarborPolicy promotion plus human approval.

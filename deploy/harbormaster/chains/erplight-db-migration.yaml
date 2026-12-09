@@ -1,0 +1,35 @@
+# ErpLight ops chain catalog (TDS v2.0 §4.8 R11, ErpLight#26 / M14).
+# Applies ONLY once the Harbormaster operator (LOP3) and the HarborChain CRD
+# exist; deliberately NOT wired into deploy/kustomize overlays.
+# See deploy/harbormaster/README.md.
+apiVersion: harbormaster.develapp.ai/v1
+kind: HarborChain
+metadata:
+  name: erplight-db-migration
+  namespace: harbormaster
+  labels:
+    app.kubernetes.io/part-of: erplight
+    erplight.develapp.ai/chain-class: db-migration
+spec:
+  environments: [test]
+  trigger:
+    decisionClass: erplight.db-migration
+    confidenceGate: high
+  steps:
+    - id: pre-check
+      description: snapshot/backup exists, schema drift check, replication lag in band
+      idempotencyKey: migration+checkpoint
+    - id: advisory-locked-migrate
+      description: run the plugin migrations under an advisory lock (Persistence:AutoMigrate path)
+      idempotencyKey: migration+version
+    - id: verify
+      description: post-migration health + row-count sanity
+      idempotencyKey: migration+version+verify
+    - id: rollback-plan
+      description: record the tested rollback plan (restore-from-snapshot) in the journal
+      idempotencyKey: migration+version+rollback-plan
+  rollback:
+    strategy: restore-from-snapshot
+  # Wider blast radius than a plugin swap: production execution stays
+  # human-approved even after class promotion.
+  blast: needs-approval
