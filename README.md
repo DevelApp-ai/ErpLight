@@ -43,7 +43,7 @@ host consumes pinned plugin package versions at runtime.
 ### Plugin loading
 Plugins are discovered and loaded at runtime with
 [`DevelApp.RuntimePluggableClassFactory`](https://github.com/DevelApp-ai/RuntimePluggableClassFactory)
-**2.1.22** (`FilePluginLoader` over the plugins directory, security allowlist,
+**2.1.25** (`FilePluginLoader` over the plugins directory, security allowlist,
 collectible `AssemblyLoadContext` per plugin, hot-swap). The plugin directory
 resolves from `ERPLIGHT_PLUGIN_DIRECTORY`, then `PluginSettings:Directory`, then
 `./plugins` under the content root, and is always absolute.

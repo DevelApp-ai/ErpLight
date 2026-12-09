@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace ERP.Host.Tests.Services;
 
 /// <summary>
-/// Test plugin module used to verify RuntimePluggableClassFactory 2.1.22 discovery,
+/// Test plugin module used to verify RuntimePluggableClassFactory 2.1.25 discovery,
 /// security validation, unloading and hot-swap watching (milestone M2, issue #14).
 /// Public and non-abstract so FilePluginLoader can instantiate it from the test assembly.
 /// </summary>
@@ -21,11 +21,11 @@ public class Rpcf22TestPluginModule : IPluginModule
 {
     public IdentifierString Name => "Rpcf22TestPlugin";
     public NamespaceString Module => "ErpLightTests";
-    public string? Description => "Test plugin for the RPCF 2.1.22 upgrade";
+    public string? Description => "Test plugin for the RPCF 2.1.25 upgrade";
     public SemanticVersionNumber Version => new SemanticVersionNumber(1, 0, 0);
 
     public string ModuleId => "erplight.tests.rpcf22";
-    public string DisplayName => "RPCF 2.1.22 Test Plugin";
+    public string DisplayName => "RPCF 2.1.25 Test Plugin";
 
     public void ConfigureServices(IServiceCollection services) { }
     public void Configure(IApplicationBuilder app) { }
@@ -35,7 +35,7 @@ public class Rpcf22TestPluginModule : IPluginModule
 }
 
 /// <summary>
-/// Covers the RPCF 2.0.1 to 2.1.22 upgrade in ErpLight: security validator wiring on
+/// Covers the RPCF 2.0.1 to 2.1.25 upgrade in ErpLight: security validator wiring on
 /// FilePluginLoader, (Success, Count) refresh result, unload APIs on the loader,
 /// PluginWatcher lifecycle, and end-to-end loading through PluginManager.
 /// </summary>
@@ -68,7 +68,7 @@ public class PluginRuntimeUpgradeTests : IDisposable
         var validator = new DefaultPluginSecurityValidator(securitySettings);
         var loader = new FilePluginLoader<IPluginModule>(new Uri(_pluginDir), validator);
         var factory = new PluginClassFactory<IPluginModule>(loader);
-        // RPCF 2.1.22: only allowlisted plugins are loaded by RefreshPluginsAsync
+        // RPCF 2.1.25: only allowlisted plugins are loaded by RefreshPluginsAsync
         factory.AllowPlugin("ErpLightTests", "Rpcf22TestPlugin", new SemanticVersionNumber(1, 0, 0));
         return (loader, factory);
     }
