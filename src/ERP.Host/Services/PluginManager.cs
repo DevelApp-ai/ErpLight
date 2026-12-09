@@ -9,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace ERP.Host.Services;
 
 /// <summary>
-/// Manages the lifecycle of plugin modules using the DevelApp.RuntimePluggableClassFactory 2.1.25 NuGet package.
+/// Manages the lifecycle of plugin modules using the DevelApp.RuntimePluggableClassFactory 2.1.22 NuGet package.
 /// Demonstrates enterprise-grade plugin discovery and loading capabilities for modular ERP systems.
 /// 
 /// This implementation showcases the following RuntimePluggableClassFactory features:
@@ -67,13 +67,13 @@ public class PluginManager
         {
             // Step 1: Initialize the RuntimePluggableClassFactory with the plugins directory
             var absolutePath = Path.GetFullPath(pluginsDirectory);
-            _logger.LogInformation("🔍 Initializing RuntimePluggableClassFactory 2.1.25 with directory: {AbsolutePath}", absolutePath);
+            _logger.LogInformation("🔍 Initializing RuntimePluggableClassFactory 2.1.22 with directory: {AbsolutePath}", absolutePath);
 
             var pluginPathUri = new Uri(absolutePath);
             _logger.LogDebug("Plugin discovery URI: {PluginPath}", pluginPathUri);
 
             // Step 2: Create FilePluginLoader for directory-based plugin discovery.
-            // 2.1.25 wires the security validator: the plugins directory is a trusted path,
+            // 2.1.22 wires the security validator: the plugins directory is a trusted path,
             // assemblies are validated metadata-only (PEReader) before loading, so validated
             // plugins stay unloadable (RPCF issue #51 fix).
             var securitySettings = new PluginSecuritySettings();
@@ -86,7 +86,7 @@ public class PluginManager
             _pluginFactory.PluginInstantiationFailed += OnPluginInstantiationFailed;
             _logger.LogDebug("✅ Event handlers registered for plugin monitoring");
 
-            // Step 4: Discover available plugins with rich metadata (RPCF 2.1.25: GetPossiblePlugins
+            // Step 4: Discover available plugins with rich metadata (RPCF 2.1.22: GetPossiblePlugins
             // lists without storing; only allowlisted plugins are loaded by RefreshPluginsAsync)
             _logger.LogInformation("🔄 Scanning for plugin assemblies implementing IPluginModule...");
             var availablePlugins = await _pluginFactory.GetPossiblePlugins();
@@ -109,7 +109,7 @@ public class PluginManager
                 return;
             }
 
-            // Step 5: Allowlist the accepted plugins in the factory itself (RPCF 2.1.25
+            // Step 5: Allowlist the accepted plugins in the factory itself (RPCF 2.1.22
             // security allowlist: PluginClassFactory.AllowPlugin gates what RefreshPluginsAsync loads)
             foreach (var pluginInfo in filteredPlugins)
             {

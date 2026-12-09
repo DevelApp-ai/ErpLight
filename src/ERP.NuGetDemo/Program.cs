@@ -8,7 +8,7 @@ using DevelApp.RuntimePluggableClassFactory.FilePlugin;
 namespace ERP.NuGetDemo;
 
 /// <summary>
-/// Demonstrates the RuntimePluggableClassFactory 2.1.25 NuGet package capabilities
+/// Demonstrates the RuntimePluggableClassFactory 2.1.22 NuGet package capabilities
 /// for dynamic plugin discovery and loading in a real-world ERP scenario.
 /// </summary>
 class Program
@@ -18,7 +18,7 @@ class Program
         // Set up cancellation token for graceful shutdown (important for CI/CD)
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2)); // Max 2 minutes for CI/CD
         
-        Console.WriteLine("🚀 RuntimePluggableClassFactory 2.1.25 Demonstration");
+        Console.WriteLine("🚀 RuntimePluggableClassFactory 2.1.22 Demonstration");
         Console.WriteLine("===================================================");
         Console.WriteLine("This demo showcases the DevelApp.RuntimePluggableClassFactory package");
         Console.WriteLine("for dynamic plugin discovery and loading in enterprise applications.");
@@ -60,7 +60,7 @@ class Program
     
     static async Task RunPluginFactoryDemo(IServiceProvider services, ILogger logger, CancellationToken cancellationToken = default)
     {
-        Console.WriteLine("🔍 Demonstrating RuntimePluggableClassFactory 2.1.25 Features:");
+        Console.WriteLine("🔍 Demonstrating RuntimePluggableClassFactory 2.1.22 Features:");
         Console.WriteLine();
         
         // Step 1: Create plugin directory and copy plugin assemblies
