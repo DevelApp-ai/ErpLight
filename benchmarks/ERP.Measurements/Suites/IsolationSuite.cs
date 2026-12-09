@@ -119,77 +119,82 @@ public class IsolationSuite : IMeasurementSuite
                 PluginEmitter.EmitPlugin(Path.Combine(root, "P" + i), 700 + i);
             }
 
-            List<WeakReference> weakRefs;
-            int instantiated;
-            int refreshCount;
-            double unloadMs;
-            int weakAliveWithFactoryAlive;
-            {
-                // Local scope: loader, factory, and the discovered plugin tuples (which
-                // hold Type references) all go out of scope before the second check, so
-                // the runtime can actually reclaim plugin assemblies if they are collectible.
-                var securitySettings = new PluginSecuritySettings();
-                securitySettings.AddTrustedPath(root);
-                var validator = new DefaultPluginSecurityValidator(securitySettings);
-                var loader = new FilePluginLoader<IPluginModule>(new Uri(root), validator);
-                var factory = new PluginClassFactory<IPluginModule>(loader);
-                var possible = (await factory.GetPossiblePlugins()).ToList();
-                foreach (var p in possible)
-                {
-                    factory.AllowPlugin(p.moduleName.ToString(), p.pluginName.ToString(), p.version);
-                }
-                var refresh = await factory.RefreshPluginsAsync();
-                refreshCount = refresh.Count;
+            var phase1 = await LoadUseAndUnloadAsync(root);
 
-                var instances = new List<IPluginModule>();
-                foreach (var p in possible)
-                {
-                    var instance = factory.GetInstance(p.moduleName.ToString(), p.pluginName.ToString());
-                    if (instance != null)
-                    {
-                        instances.Add(instance);
-                    }
-                }
-                instantiated = instances.Count;
-                weakRefs = instances.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
-                instances.Clear();
-                possible.Clear();
-
-                var stopwatch = Stopwatch.StartNew();
-                loader.UnloadAllPlugins();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-                unloadMs = stopwatch.Elapsed.TotalMilliseconds;
-                weakAliveWithFactoryAlive = weakRefs.Count(r => r.IsAlive);
-            }
-
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            var weakAliveAfterRelease = weakRefs.Count(r => r.IsAlive);
+            // Phase 2: LoadUseAndUnloadAsync has returned, so no frame on this call
+            // stack references the loader, the factory, or the discovered plugin
+            // tuples anymore; these collections can now actually reclaim the
+            // collectible AssemblyLoadContexts and their plugin assemblies.
+            var weakAliveAfterRelease = CollectAndCountAlive(phase1.WeakRefs);
 
             return new Dictionary<string, object?>
             {
                 ["scenario"] = "unload-and-leak-check",
                 ["pluginCount"] = count,
-                ["instantiated"] = instantiated,
-                ["refreshCount"] = refreshCount,
-                ["unloadMs"] = Stats.Round(unloadMs),
-                ["pluginAssemblyWeakRefsAliveAfterUnloadFactoryAlive"] = weakAliveWithFactoryAlive,
+                ["instantiated"] = phase1.Instantiated,
+                ["refreshCount"] = phase1.RefreshCount,
+                ["unloadMs"] = Stats.Round(phase1.UnloadMs),
+                ["pluginAssemblyWeakRefsAliveAfterUnloadFactoryAlive"] = phase1.AliveWithFactoryAlive,
                 ["pluginAssemblyWeakRefsAliveAfterFactoryReleased"] = weakAliveAfterRelease,
                 ["alcMetricsAvailable"] = AlcCounter.Available,
                 ["assembliesReclaimedAfterFactoryRelease"] = weakAliveAfterRelease == 0,
-                ["notes"] = "Phase 1 checks whether plugin assemblies are released while the factory and loader are still referenced (they hold plugin metadata by design, so assemblies can remain reachable). Phase 2 drops every reference to the loader, factory, and discovered plugin tuples, then re-checks: a zero here means the collectible contexts actually release the plugin assemblies."
+                ["notes"] = "Phase 1 loads, instantiates, and unloads while the loader and factory are still referenced (they hold plugin metadata by design, so assemblies can remain reachable). Phase 2 runs after the helper method returned, so its async state machine no longer roots the loader/factory: a zero here means the collectible contexts actually release the plugin assemblies."
             };
         }
         finally
         {
             BenchDirs.DeleteBestEffort(root);
         }
+    }
+
+    private static async Task<(List<WeakReference> WeakRefs, int Instantiated, int RefreshCount, double UnloadMs, int AliveWithFactoryAlive)> LoadUseAndUnloadAsync(string root)
+    {
+        var securitySettings = new PluginSecuritySettings();
+        securitySettings.AddTrustedPath(root);
+        var validator = new DefaultPluginSecurityValidator(securitySettings);
+        var loader = new FilePluginLoader<IPluginModule>(new Uri(root), validator);
+        var factory = new PluginClassFactory<IPluginModule>(loader);
+        var possible = (await factory.GetPossiblePlugins()).ToList();
+        foreach (var p in possible)
+        {
+            factory.AllowPlugin(p.moduleName.ToString(), p.pluginName.ToString(), p.version);
+        }
+        var refresh = await factory.RefreshPluginsAsync();
+
+        var instances = new List<IPluginModule>();
+        foreach (var p in possible)
+        {
+            var instance = factory.GetInstance(p.moduleName.ToString(), p.pluginName.ToString());
+            if (instance != null)
+            {
+                instances.Add(instance);
+            }
+        }
+        var instantiated = instances.Count;
+        var weakRefs = instances.Select(i => new WeakReference(i.GetType().Assembly)).ToList();
+        instances.Clear();
+        possible.Clear();
+
+        var stopwatch = Stopwatch.StartNew();
+        loader.UnloadAllPlugins();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var unloadMs = stopwatch.Elapsed.TotalMilliseconds;
+        var aliveWithFactoryAlive = weakRefs.Count(r => r.IsAlive);
+
+        return (weakRefs, instantiated, refresh.Count, unloadMs, aliveWithFactoryAlive);
+    }
+
+    private static int CollectAndCountAlive(List<WeakReference> weakRefs)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        return weakRefs.Count(r => r.IsAlive);
     }
 }
