@@ -28,7 +28,7 @@ The complete Technical Design Specification for the modular ERP system with .NET
 
 ErpLight is a modular monolith:
 
-1. **Host application shell** - ASP.NET Core 8 (Blazor Server + minimal APIs) managing the plugin lifecycle with RuntimePluggableClassFactory 2.1.22
+1. **Host application shell** - ASP.NET Core 8 (Blazor Server + minimal APIs) managing the plugin lifecycle with RuntimePluggableClassFactory 2.1.25
 2. **Shared Kernel** - the published `DevelApp.ErpLight.SharedKernel` NuGet contract: plugin interfaces and capability interfaces (`IDataModule`, `ISchemaProvider`, `IEndpointContributor`), the event bus with PostgreSQL outbox, and the PluginJobRunner-aligned job contract
 3. **Plugin modules** - self-contained business capabilities (Party, Products, Orders, Inventory, Finance, HR, Projects), developed in [ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin), each with its own PostgreSQL schema, JSON Schema provider and REST endpoints
 

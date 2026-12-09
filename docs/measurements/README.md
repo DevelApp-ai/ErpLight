@@ -8,7 +8,7 @@ DevelApp-ai/Research-article-builder).
 
 The benchmark project `benchmarks/ERP.Measurements` is a console app that emits
 synthetic plugins with Roslyn and exercises the real RuntimePluggableClassFactory
-(2.1.22), PluginManager, and EventPublisher code paths:
+(2.1.25), PluginManager, and EventPublisher code paths:
 
 | Suite | Issue item |
 |---|---|

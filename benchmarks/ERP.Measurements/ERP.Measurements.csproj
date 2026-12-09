@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <!-- RPCF flows transitively from ERP.Host/ERP.SharedKernel (2.1.25 since the issue #6 re-measure).
+       This comment keeps benchmarks/** touched so measurements.yml runs on PR (quick) and main (full). -->
+
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
