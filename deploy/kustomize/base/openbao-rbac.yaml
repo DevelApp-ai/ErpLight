@@ -1,0 +1,30 @@
+# OpenBao Kubernetes auth requires TokenReview against the API server
+# (TDS v2.0 §4.2; ErpLight#25 rig leg). OpenBao validates the workload SA
+# tokens presented at auth/kubernetes/login, so its own ServiceAccount must
+# be allowed to create tokenreviews. Without this binding the rig bootstrap
+# (bao auth enable kubernetes + role writes) fails with "permission denied"
+# on POST /apis/authentication.k8s.io/v1/tokenreviews.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao
+  namespace: erplight
+  labels:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/part-of: erplight
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: openbao-tokenreview
+  labels:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/part-of: erplight
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: openbao
+    namespace: erplight

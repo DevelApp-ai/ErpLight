@@ -29,6 +29,7 @@ spec:
       labels:
         app.kubernetes.io/name: openbao
     spec:
+      serviceAccountName: openbao
       containers:
         - name: openbao
           image: openbao/openbao:2.7.3
