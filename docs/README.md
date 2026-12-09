@@ -15,6 +15,15 @@ The complete Technical Design Specification for the modular ERP system with .NET
 - [Production readiness checklist](./Production-Readiness-TODO.md)
 - [Vulnerability scanning policy](./Vulnerability-Scanning-Policy.md)
 
+## Production operations (PRT-4 #49)
+
+- [SLOs, NFRs and acceptance gates](./SLOs-NFRs-Acceptance-Gates.md)
+- [Release checklist (security, test, migration, rollback)](./Release-Checklist.md)
+- [Consistency model and transactional boundaries](./Consistency-Model.md)
+- [Backup, restore and DR runbook](./Backup-Restore-DR-Runbook.md)
+- [Operations runbook (runbook, on-call, incident process)](./Operations-Runbook.md)
+- [Configuration matrix (all environments)](./Configuration-Matrix.md)
+
 ## Architecture Overview
 
 ErpLight is a modular monolith:
@@ -61,7 +70,7 @@ Flow: Quartz.NET cron/interval schedules (the `Jobs:Schedules` config) fire `Qua
 
 ## Project Structure
 
-```
+```text
 src/
 ├── ERP.Host/                    # Main host application
 ├── ERP.SharedKernel/           # Shared contracts and interfaces (DevelApp.ErpLight.SharedKernel package)
