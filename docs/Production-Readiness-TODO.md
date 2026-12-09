@@ -13,7 +13,7 @@ This checklist tracks implementation progress from the production-readiness asse
 - [x] Replace demo-only in-memory flows with durable application services — per-plugin data modules with EF Core persistence (M7/M8)
 
 ## Phase 3 — Security
-- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin «Plugin-{module}\ policies on contributed endpoints (M9)
+- [x] Add authentication and authorization end-to-end — Zitadel login + local dev JWT scheme (M3), per-plugin `Plugin-{module}` policies on contributed endpoints (M9)
 - [x] Enforce plugin trust policy baseline (allowlist + version compatibility) — RPCF 2.1.22 security validator, factory allowlist (M2)
 - [x] Add secret management and environment-based config hardening — OpenBao KV with placeholder-filled DSN, fail-fast (M3, TDS v2.0 §4.2)
 - [x] Add dependency and container vulnerability scanning policy — quality-gates lane (dependency review + Trivy fs) and Trivy scan of PR-built images; policy in docs/Vulnerability-Scanning-Policy.md (#52)
