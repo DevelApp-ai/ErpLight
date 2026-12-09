@@ -78,6 +78,11 @@ bao kv put secret/erplight/host/db \
   database=erplight username=erplight password=<rig-password>
 ```
 
+The base ships `openbao-rbac.yaml` (ServiceAccount `openbao` bound to the
+`system:auth-delegator` ClusterRole) so the kubernetes auth method can run
+TokenReview against the API server; without it `bao auth enable kubernetes`
+and the role writes above fail with permission denied (ErpLight#25).
+
 The ESO role (`erplight-eso`) follows the same shape bound to the
 external-secrets controller service account; needed only when the chart's
 `externalSecret.enabled` is set for workloads without a native OpenBao

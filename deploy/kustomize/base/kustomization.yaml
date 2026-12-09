@@ -11,6 +11,7 @@ resources:
   - namespace.yaml
   - default-deny.yaml
   - openbao.yaml
+  - openbao-rbac.yaml
   - secretstore.yaml
   - zitadel.yaml
   - infra-netpols.yaml
