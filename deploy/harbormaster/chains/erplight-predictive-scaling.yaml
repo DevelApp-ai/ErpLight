@@ -1,0 +1,35 @@
+# ErpLight ops chain catalog (TDS v2.0 §4.8 R11, ErpLight#26 / M14) — HM-7/HM-8 shape.
+# Applies ONLY once the Harbormaster operator (LOP3) and the HarborChain CRD
+# exist; deliberately NOT wired into deploy/kustomize overlays.
+# See deploy/harbormaster/README.md.
+apiVersion: harbormaster.develapp.ai/v1
+kind: HarborChain
+metadata:
+  name: erplight-predictive-scaling
+  namespace: harbormaster
+  labels:
+    app.kubernetes.io/part-of: erplight
+    erplight.develapp.ai/chain-class: predictive-scaling
+spec:
+  environments: [test]
+  trigger:
+    decisionClass: erplight.predictive-scaling
+    confidenceGate: high
+  steps:
+    - id: evaluate-policy
+      description: HM-7 scaling policy — NormModel floor over host/Postmaster/PJR metrics decides the target replica count
+      idempotencyKey: scaling+workload+window
+    - id: apply-scale
+      description: HM-8 — apply the target replica count to the host/Postmaster/PJR deployments
+      idempotencyKey: scaling+workload+target
+    - id: verify
+      description: readiness + latency back in band after the scale event
+      idempotencyKey: scaling+workload+target+verify
+    - id: report
+      description: journal the scaling decision and observed effect (feeds the kernel ladder)
+      idempotencyKey: scaling+workload+window+report
+  rollback:
+    strategy: restore-previous-replica-count
+  # Changing replica counts in production is human-approved even after class
+  # promotion; in test it is reversible.
+  blast: needs-approval

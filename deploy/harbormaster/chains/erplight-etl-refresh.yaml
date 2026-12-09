@@ -1,0 +1,30 @@
+# ErpLight ops chain catalog (TDS v2.0 §4.8 R11, ErpLight#26 / M14).
+# Applies ONLY once the Harbormaster operator (LOP3) and the HarborChain CRD
+# exist; deliberately NOT wired into deploy/kustomize overlays.
+# See deploy/harbormaster/README.md.
+apiVersion: harbormaster.develapp.ai/v1
+kind: HarborChain
+metadata:
+  name: erplight-etl-refresh
+  namespace: harbormaster
+  labels:
+    app.kubernetes.io/part-of: erplight
+    erplight.develapp.ai/chain-class: etl-dw-refresh
+spec:
+  environments: [test]
+  trigger:
+    decisionClass: erplight.etl-refresh
+    confidenceGate: high
+  steps:
+    - id: run-pjr-batch
+      description: run the PluginJobRunner ETL job as a batch/v1 CronJob/JR execution
+      idempotencyKey: etl+dataset+window
+    - id: verify-row-counts
+      description: compare landed row counts against the source window
+      idempotencyKey: etl+dataset+window+verify
+    - id: report
+      description: journal outcome + row-count deltas
+      idempotencyKey: etl+dataset+window+report
+  rollback:
+    strategy: rerun-previous-batch-window
+  blast: reversible

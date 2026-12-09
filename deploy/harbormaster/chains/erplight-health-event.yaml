@@ -1,0 +1,33 @@
+# ErpLight ops chain catalog (TDS v2.0 §4.8 R11, ErpLight#26 / M14) — HM-9 shape.
+# Applies ONLY once the Harbormaster operator (LOP3) and the HarborChain CRD
+# exist; deliberately NOT wired into deploy/kustomize overlays.
+# See deploy/harbormaster/README.md.
+apiVersion: harbormaster.develapp.ai/v1
+kind: HarborChain
+metadata:
+  name: erplight-health-event
+  namespace: harbormaster
+  labels:
+    app.kubernetes.io/part-of: erplight
+    erplight.develapp.ai/chain-class: health-event
+spec:
+  environments: [test]
+  trigger:
+    decisionClass: erplight.health-event
+    confidenceGate: medium
+  steps:
+    - id: drain
+      description: drain the unhealthy workload (cordon pod / pause scheduling)
+      idempotencyKey: incident+pod
+    - id: diagnose
+      description: collect host OTel metrics, health-check history, K8s events, OpenBao/Zitadel logs
+      idempotencyKey: incident+diagnosis
+    - id: file-incident
+      description: file the incident with the journaled diagnosis (GitHub issue / ops channel)
+      idempotencyKey: incident+report
+    - id: scale
+      description: apply the remediation scale action (restart / scale-out) if the diagnosis class matches a known one
+      idempotencyKey: incident+remediation
+  rollback:
+    strategy: scale-back-to-prior-replicas
+  blast: reversible
