@@ -1,0 +1,84 @@
+# Prometheus alert rules for ErpLight (TDS v2.0 §4.10 alerting leg, issue #26 / HM-9).
+#
+# Applied in the CSA monitoring namespace; the kube-prometheus-stack
+# PrometheusRule selector picks this up. Metric names are matched with
+# __name__ regexes so the rules survive OTel exporter sanitization changes
+# (meter name prefixes, unit suffixes) across OpenTelemetry .NET versions.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: erplight-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: erplight
+spec:
+  groups:
+    - name: erplight.availability
+      rules:
+        - alert: ErpLightDown
+          expr: up{job=~".*erplight.*"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ErpLight target {{ $labels.job }}/{{ $labels.instance }} is down"
+            description: "No successful scrape of the ErpLight workload for 2m. Check pod state and /health/live."
+
+        - alert: ErpLightReadinessFailing
+          expr: increase({__name__=~".*health.*checks.*failed.*"}[5m]) > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ErpLight health probes failing ({{ $value }} failures in 5m)"
+            description: "The host records every /health* call into the health.checks.failed counter (ErpLight.Health meter), so kubelet readiness failures land here. Input for the HM-9 health-event HarborChain."
+
+        - alert: ErpLightPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{container="erplight-host",pod=~"erplight-.*"}[15m]) > 2
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ErpLight pod {{ $labels.pod }} restarted {{ $value }} times in 15m"
+            description: "Crashloop signal from kube-state-metrics."
+
+    - name: erplight.saturation
+      rules:
+        - alert: ErpLightHighP95Latency
+          expr: histogram_quantile(0.95, sum(rate({__name__=~".*http.*server.*request.*duration.*_bucket"}[5m])) by (le)) > 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ErpLight p95 request latency above 1s for 10m"
+            description: "aspnetcore http server request duration histogram (unit: seconds)."
+
+        - alert: ErpLightServerErrors
+          expr: |
+            sum(rate({__name__=~".*http.*server.*request.*duration.*_count",status_code=~"5.."}[5m]))
+            or sum(rate({__name__=~".*http.*server.*request.*duration.*_count",http_response_status_code=~"5.."}[5m]))
+            or sum(rate({__name__=~".*http.*server.*request.*duration.*_count",aspnetcore_http_response_status_code=~"5.."}[5m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ErpLight serving 5xx responses"
+            description: "Status-code label name varies across OpenTelemetry.Instrumentation.AspNetCore versions; the selector covers all known spellings."
+
+        - alert: ErpLightHealthProbeSlow
+          expr: histogram_quantile(0.95, sum(rate({__name__=~".*health.*check.*duration.*_bucket"}[5m])) by (le)) > 2000
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ErpLight p95 /health* probe duration above 2s"
+            description: "health.check.duration.ms histogram (unit: milliseconds); DB-bound readiness checks are slow."
+
+        - alert: ErpLightPluginHealthFailing
+          expr: increase({__name__=~".*plugin.*health.*checks.*failed.*"}[5m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ErpLight plugin health checks failing ({{ $value }} in 5m)"
+            description: "plugin.health.checks.failed counter from HealthMetricsService; a loaded plugin module reports Unhealthy."
