@@ -54,7 +54,30 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx"
+
+    - name: Report failed tests (temporary diagnostics, revert before merge)
+      if: failure()
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import glob, xml.etree.ElementTree as ET
+        ns = '{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}'
+        found = False
+        for f in glob.glob('**/test-results.trx', recursive=True):
+            root = ET.parse(f).getroot()
+            for outcome in root.iter(ns + 'UnitTestResult'):
+                if outcome.get('outcome') == 'Failed':
+                    found = True
+                    name = (outcome.get('testName') or '?').replace('%', '%25')
+                    msg = ''
+                    for node in outcome.iter(ns + 'Message'):
+                        msg = (node.text or '').strip().replace('%', '%25').replace('\r', ' ').replace('\n', ' ')
+                        break
+                    print(f'::error title=FAILED TEST:: {name} :: {msg[:400]}')
+        if not found:
+            print('::error title=FAILED TEST:: no failed UnitTestResult found in TRX files; the run failed before or outside test execution')
+        PY
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
