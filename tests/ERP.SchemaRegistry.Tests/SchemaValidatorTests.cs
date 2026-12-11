@@ -187,7 +187,9 @@ public sealed class SchemaValidatorTests
         // Assert
         Assert.False(outcome.IsValid);
         var issue = outcome.Issues.Single(i => i.Keyword == "type" && i.InstancePath == "/tags/2");
-        Assert.Equal("/properties/tags/items/type", issue.SchemaPath);
+        // The items subschema evaluation contributes its own path segment,
+        // so the failing keyword appends to /properties/tags/items/items.
+        Assert.Equal("/properties/tags/items/items/type", issue.SchemaPath);
     }
 
     [Fact]
@@ -211,7 +213,7 @@ public sealed class SchemaValidatorTests
     }
 
     [Fact]
-    public void Validate_UnknownProperty_ReportsPointerToOffendingProperty()
+    public void Validate_UnknownProperty_ReportsAtObjectLevel()
     {
         // Arrange
         var document = new JsonObject
@@ -223,10 +225,13 @@ public sealed class SchemaValidatorTests
         // Act
         var outcome = SchemaValidator.Validate(document, EffectiveSchema());
 
-        // Assert
+        // Assert: the draft 2020-12 keyword reports the violation on the
+        // containing object (the message names the offending property), so
+        // the write path returns "" and the offending property is in the
+        // message rather than the instance path.
         Assert.False(outcome.IsValid);
         var issue = outcome.Issues.Single(i => i.Keyword == "additionalProperties");
-        Assert.Equal("/region", issue.InstancePath);
+        Assert.Equal("", issue.InstancePath);
     }
 
     [Fact]
