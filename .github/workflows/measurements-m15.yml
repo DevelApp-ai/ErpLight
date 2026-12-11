@@ -1,0 +1,115 @@
+name: Measurements (M15 schema registry)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'quick or full'
+        required: false
+        default: 'full'
+        type: string
+  push:
+    branches:
+      - main
+    paths:
+      - 'benchmarks/ERP.SchemaRegistry.Measurements/**'
+      - 'src/ERP.SchemaRegistry/**'
+      - '.github/workflows/measurements-m15.yml'
+  pull_request:
+    paths:
+      - 'benchmarks/ERP.SchemaRegistry.Measurements/**'
+      - 'src/ERP.SchemaRegistry/**'
+      - '.github/workflows/measurements-m15.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build measurement project
+        run: dotnet build benchmarks/ERP.SchemaRegistry.Measurements/ERP.SchemaRegistry.Measurements.csproj --configuration Release
+      - name: Run measurements
+        id: runmeasure
+        continue-on-error: true
+        run: >-
+          dotnet run --project benchmarks/ERP.SchemaRegistry.Measurements/ERP.SchemaRegistry.Measurements.csproj
+          --configuration Release --no-build --
+          ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
+      - name: Upload results artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m15-measurements-${{ github.run_number }}
+          path: measurements-results/*.json
+          if-no-files-found: error
+      - name: Post failure diagnostics
+        if: always() && steps.runmeasure.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          FILE=$(ls measurements-results/*.json 2>/dev/null | head -n 1 || true)
+          {
+            echo "M15 measurement run FAILED (run ${{ github.run_number }}, event $EVENT_NAME). Raw JSON with per-suite errors follows."
+            echo ""
+            echo '```json'
+          } > diag-body.md
+          if [ -n "$FILE" ]; then
+            cat "$FILE" >> diag-body.md
+          else
+            echo "no results json was produced" >> diag-body.md
+          fi
+          echo '```' >> diag-body.md
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file diag-body.md
+          else
+            gh issue comment 61 --repo "$REPO" --body-file diag-body.md
+          fi
+      - name: Post results to issue 61
+        if: github.event_name != 'pull_request' && steps.runmeasure.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ github.event_name == 'pull_request' && 'quick' || 'full' }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          FILE=$(ls measurements-results/*.json | head -n 1)
+          SIZE=$(wc -c < "$FILE" | tr -d ' ')
+          {
+            echo "M15 schema registry measurement run (mode: $MODE, run: $RUN_NUMBER)."
+            echo ""
+            echo "Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "Artifact: m15-measurements-$RUN_NUMBER (attached to the workflow run)."
+            echo ""
+            if [ "$SIZE" -lt 45000 ]; then
+              echo '<details><summary>Raw JSON</summary>'
+              echo ""
+              echo '```json'
+              cat "$FILE"
+              echo '```'
+              echo ""
+              echo '</details>'
+            else
+              echo "Raw JSON is $SIZE bytes and exceeds the comment size limit; see the attached artifact."
+            fi
+          } > comment-body.md
+          gh issue comment 61 --repo "$REPO" --body-file comment-body.md
+      - name: Fail the job on suite failure
+        if: steps.runmeasure.outcome == 'failure'
+        run: exit 1
