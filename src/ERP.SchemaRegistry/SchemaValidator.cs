@@ -140,7 +140,9 @@ public static class SchemaValidator
         var buildOptions = new BuildOptions
         {
             Dialect = Dialect.Draft202012,
-            SchemaRegistry = new SchemaRegistry()
+            // Fully qualified because inside this package's namespace the
+            // simple name SchemaRegistry resolves to ERP.SchemaRegistry.
+            SchemaRegistry = new Json.Schema.SchemaRegistry()
         };
 
         var schema = JsonSchema.Build(
