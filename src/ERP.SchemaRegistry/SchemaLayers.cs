@@ -109,12 +109,34 @@ internal static class SchemaNodes
     /// <summary>
     /// Reads a numeric node as double; returns null for non-numeric values
     /// (bounds keywords must be numbers, so callers treat null as absent).
+    /// Several storage types are tried because TryGetValue only succeeds for
+    /// the exact backing type of created (non-parsed) values.
     /// </summary>
     public static double? NumericValue(JsonNode? node)
     {
-        if (node is JsonValue value && value.TryGetValue<double>(out var number))
+        if (node is not JsonValue value)
+        {
+            return null;
+        }
+
+        if (value.TryGetValue<double>(out var number))
         {
             return number;
+        }
+
+        if (value.TryGetValue<int>(out var integer))
+        {
+            return integer;
+        }
+
+        if (value.TryGetValue<long>(out var longInteger))
+        {
+            return longInteger;
+        }
+
+        if (value.TryGetValue<decimal>(out var decimalNumber))
+        {
+            return (double)decimalNumber;
         }
 
         return null;

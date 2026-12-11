@@ -56,9 +56,9 @@ public sealed class ErpAnnotationsTests
         // Act
         var issues = ErpAnnotations.ValidateAnnotationShapes(schema);
 
-        // Assert
+        // Assert: the issue carries the offending category value, not the keyword.
         var issue = Assert.Single(issues);
-        Assert.Equal(ErpAnnotations.PersonalData, issue.Value);
+        Assert.Equal("secret", issue.Value);
         Assert.Contains("category must be one of", issue.Reason);
     }
 
