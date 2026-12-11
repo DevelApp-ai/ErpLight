@@ -316,7 +316,7 @@ public static class SchemaDriftGate
                     continue;
                 }
 
-                var childPointer = pointer + "/properties/" + name;
+                var childPointer = Combine(pointer, "properties/" + name);
                 yield return (childPointer, name, propertySchema);
                 foreach (var nested in WalkProperties(propertySchema, childPointer))
                 {
@@ -327,7 +327,7 @@ public static class SchemaDriftGate
 
         if (schema["items"] is JsonObject items)
         {
-            foreach (var nested in WalkProperties(items, pointer + "/items"))
+            foreach (var nested in WalkProperties(items, Combine(pointer, "items")))
             {
                 yield return nested;
             }
@@ -345,10 +345,10 @@ public static class SchemaDriftGate
                     if (keyword == "$ref" && child is JsonValue refValue
                         && refValue.TryGetValue<string>(out var reference))
                     {
-                        yield return (pointer + "/$ref", reference);
+                        yield return (Combine(pointer, "$ref"), reference);
                     }
 
-                    foreach (var nested in WalkRefs(child, pointer + "/" + keyword))
+                    foreach (var nested in WalkRefs(child, Combine(pointer, keyword)))
                     {
                         yield return nested;
                     }
@@ -359,7 +359,7 @@ public static class SchemaDriftGate
             case JsonArray array:
                 for (var index = 0; index < array.Count; index++)
                 {
-                    foreach (var nested in WalkRefs(array[index], pointer + "/" + index))
+                    foreach (var nested in WalkRefs(array[index], Combine(pointer, index.ToString())))
                     {
                         yield return nested;
                     }
@@ -368,4 +368,8 @@ public static class SchemaDriftGate
                 break;
         }
     }
+
+    /// <summary>Joins a schema-relative pointer with a segment, without a leading slash.</summary>
+    private static string Combine(string pointer, string segment)
+        => pointer.Length == 0 ? segment : pointer + "/" + segment;
 }
