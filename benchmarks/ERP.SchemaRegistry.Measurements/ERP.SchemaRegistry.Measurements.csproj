@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!-- Not in ErpLight.sln, so the 3-OS build-and-test and coverage lanes are
+       unaffected. JsonSchema.Net flows transitively from ERP.SchemaRegistry. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ERP.SchemaRegistry\ERP.SchemaRegistry.csproj" />
+  </ItemGroup>
+
+</Project>
