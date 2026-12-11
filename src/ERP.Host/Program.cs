@@ -10,6 +10,7 @@ using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
 using ERP.Host.Services.Postmaster;
 using ERP.Host.Services.Resilience;
+using ERP.Host.Services.SchemaRegistry;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
@@ -173,6 +174,18 @@ var outboxAutoDispatch = builder.Configuration.GetValue<bool?>("Outbox:AutoDispa
 builder.Services.AddDbContext<OutboxDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddErpLightOutbox(options => options.AutoDispatch = outboxAutoDispatch);
 
+// Schema registry (TDS v3.0 sections 4.3 and 4.4, milestone M15): the host
+// owns the schema.registry / schema.activation tables, composes effective
+// schemas with the ERP.SchemaRegistry package, serves them under
+// /api/schema-registry, and validates write-path documents against them.
+// The effective-schema cache is a singleton shared across scopes, dropped
+// eagerly on writes here and by the schema.updated outbox event on every
+// replica.
+builder.Services.AddDbContext<SchemaRegistryDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddSingleton<EffectiveSchemaCache>();
+builder.Services.AddScoped<ISchemaRegistryService, SchemaRegistryService>();
+builder.Services.AddScoped<IIntegrationEventHandler<SchemaUpdatedEvent>, SchemaCacheInvalidationHandler>();
+
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
 // PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
 // drives cron/interval schedules whose fires emit pending Job rows via
@@ -294,6 +307,22 @@ foreach (var plugin in finalPluginManager.LoadedPlugins)
 // is served at GET /openapi/v1.json.
 var schemaProviders = app.Services.GetServices<ISchemaProvider>().ToList();
 PluginApiMapper.MapPluginApis(app, finalPluginManager.LoadedPlugins, schemaProviders);
+
+// Effective-schema surface (TDS v3.0 sections 4.3 and 4.4, milestone M15):
+// the tenant's effective schema and the write-path validator, both behind
+// the authorization policy like every other API surface.
+app.MapGet(
+    "/api/schema-registry/{module}/{entity}/effective",
+    (string module, string entity, HttpRequest request, ISchemaRegistryService schemaRegistry, CancellationToken cancellationToken)
+        => SchemaRegistryEndpoints.GetEffectiveSchemaAsync(
+            schemaRegistry, module, entity, request.Headers["X-Tenant-Id"], cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/schema-registry/{module}/{entity}/validate",
+    (string module, string entity, HttpRequest request, ISchemaRegistryService schemaRegistry, CancellationToken cancellationToken)
+        => SchemaRegistryEndpoints.ValidateDocumentAsync(
+            schemaRegistry, module, entity, request.Headers["X-Tenant-Id"], request.Body, cancellationToken))
+    .RequireAuthorization();
 
 // Serve the merged OpenAPI document (the Swagger UI is development-only;
 // the JSON document carries no secrets and the endpoints stay secured by
