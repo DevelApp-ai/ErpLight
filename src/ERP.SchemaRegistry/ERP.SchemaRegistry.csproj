@@ -12,8 +12,8 @@
     <Version>1.5.0</Version>
     <Authors>DevelApp.ai</Authors>
     <Company>DevelApp.ai</Company>
-    <Description>Schema registry and composition engine for ErpLight's JSON Schema-first model architecture (TDS v3.0 sections 4 and 5.6, milestone M15): the x-erplight annotation vocabulary, additive-only schema versioning with deprecation records, the layered overlay composition engine (most-restrictive-wins merge with per-keyword layer attribution and audited justified overrides), and the effective-schema inspector (layer attribution, layer-by-layer diffs, conflict traces with correction suggestions).</Description>
-    <PackageTags>ERP;JsonSchema;SchemaRegistry;Composition;Overlay;Validation;Governance</PackageTags>
+    <Description>Schema registry and composition engine for ErpLight's JSON Schema-first model architecture (TDS v3.0 sections 4 and 5.6, milestone M15): the x-erplight annotation vocabulary, additive-only schema versioning with deprecation records, the layered overlay composition engine (most-restrictive-wins merge with per-keyword layer attribution and audited justified overrides), the effective-schema inspector (layer attribution, layer-by-layer diffs, conflict traces with correction suggestions), and the draft 2020-12 validation pipeline with JSON-Pointer error paths for the host write path.</Description>
+    <PackageTags>ERP;JsonSchema;SchemaRegistry;Composition;Overlay;Validation;Draft2020-12;Governance</PackageTags>
     <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -21,5 +21,12 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Draft 2020-12 validator (TDS v3.0 sections 4.4 and 13.1): full
+         keyword support with JSON-Pointer error paths. The package's only
+         external dependency; it brings JsonPointer.Net transitively. -->
+    <PackageReference Include="JsonSchema.Net" Version="9.7.1" />
+  </ItemGroup>
 
 </Project>
