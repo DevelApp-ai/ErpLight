@@ -281,7 +281,7 @@ public static class SchemaDriftGate
             if (leftVersion is null && rightVersion is null) return string.CompareOrdinal(left, right);
             if (leftVersion is null) return 1;
             if (rightVersion is null) return -1;
-            return leftVersion.Value.CompareTo(rightVersion);
+            return leftVersion.CompareTo(rightVersion);
         }
 
         private static SchemaVersion? TryParse(string? text)
