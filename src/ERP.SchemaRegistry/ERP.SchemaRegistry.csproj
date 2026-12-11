@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- NuGet Package Configuration -->
+    <PackageId>DevelApp.ErpLight.SchemaRegistry</PackageId>
+    <!-- Continues the SharedKernel version line: 1.4.0 was cut by M12
+         (ESB-lite, PR #40), so the registry core ships as 1.5.0. -->
+    <Version>1.5.0</Version>
+    <Authors>DevelApp.ai</Authors>
+    <Company>DevelApp.ai</Company>
+    <Description>Schema registry and composition engine for ErpLight's JSON Schema-first model architecture (TDS v3.0 sections 4 and 5.6, milestone M15): the x-erplight annotation vocabulary, additive-only schema versioning with deprecation records, the layered overlay composition engine (most-restrictive-wins merge with per-keyword layer attribution and audited justified overrides), and the effective-schema inspector (layer attribution, layer-by-layer diffs, conflict traces with correction suggestions).</Description>
+    <PackageTags>ERP;JsonSchema;SchemaRegistry;Composition;Overlay;Validation;Governance</PackageTags>
+    <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+</Project>
