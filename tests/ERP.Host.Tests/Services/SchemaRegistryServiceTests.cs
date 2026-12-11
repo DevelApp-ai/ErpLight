@@ -480,7 +480,7 @@ public class SchemaRegistryServiceTests
 
         // Assert
         Assert.False(outcome.IsValid);
-        var issue = Assert.Contains(
-            outcome.Issues, reported => reported.InstancePath == "/email" && reported.Keyword == "format");
+        var issue = outcome.Issues.Single(
+            reported => reported.InstancePath == "/email" && reported.Keyword == "format");
     }
 }
