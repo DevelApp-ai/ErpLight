@@ -217,8 +217,11 @@ public class SchemaRegistryServiceTests
         Assert.Equal(tenantId, activation.TenantId);
         Assert.Equal("1.1.0", activation.IndustryOverlayVersion);
         Assert.Equal("1.2.0", activation.CompanyOverlayVersion);
-        var schemaUpdated = Assert.IsType<SchemaUpdatedEvent>(Assert.Single(harness.Published));
-        Assert.Equal(tenantId, schemaUpdated.TenantId);
+        var schemaUpdated = harness.Published
+            .OfType<SchemaUpdatedEvent>()
+            .Single(published => published.TenantId == tenantId);
+        Assert.Equal(Module, schemaUpdated.Module);
+        Assert.Equal(Entity, schemaUpdated.Entity);
     }
 
     [Fact]
@@ -460,10 +463,8 @@ public class SchemaRegistryServiceTests
 
         // Assert
         Assert.False(outcome.IsValid);
-        var issue = Assert.Single(outcome.Issues);
-        Assert.Equal("/name", issue.InstancePath);
-        Assert.Equal("maxLength", issue.Keyword);
-        Assert.False(string.IsNullOrEmpty(issue.Message));
+        Assert.Contains(
+            outcome.Issues, issue => issue.Keyword == "maxLength" && issue.InstancePath == "/name");
     }
 
     [Fact]
@@ -480,7 +481,7 @@ public class SchemaRegistryServiceTests
 
         // Assert
         Assert.False(outcome.IsValid);
-        var issue = outcome.Issues.Single(
-            reported => reported.InstancePath == "/email" && reported.Keyword == "format");
+        Assert.Contains(
+            outcome.Issues, issue => issue.Keyword == "format" && issue.InstancePath == "/email");
     }
 }

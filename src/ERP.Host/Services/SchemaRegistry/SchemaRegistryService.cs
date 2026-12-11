@@ -190,7 +190,11 @@ public class SchemaRegistryService : ISchemaRegistryService
 
         // Compose with the pinned versions before saving: a conflict refusal
         // must not persist the activation row.
-        await ComposeAsync(module, entity, activation, cancellationToken);
+        var effective = await ComposeAsync(module, entity, activation, cancellationToken);
+        if (!effective.IsValid)
+        {
+            throw new SchemaCompositionConflictException(effective.Conflicts);
+        }
 
         await _database.SaveChangesAsync(cancellationToken);
 
