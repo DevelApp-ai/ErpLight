@@ -45,8 +45,7 @@ public static class SchemaRegistryEndpoints
         try
         {
             var effective = await schemaRegistry.GetEffectiveSchemaAsync(tenantId, module, entity, cancellationToken);
-            return Results.Text(
-                effective.Schema.ToJsonString(), "application/schema+json", StatusCodes.Status200OK);
+            return Results.Text(effective.Schema.ToJsonString(), "application/schema+json");
         }
         catch (KeyNotFoundException ex)
         {

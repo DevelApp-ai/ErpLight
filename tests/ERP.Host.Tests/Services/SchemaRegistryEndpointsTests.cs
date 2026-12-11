@@ -90,10 +90,12 @@ public class SchemaRegistryEndpointsTests
             registry.Object, "products", "Product", tenantId.ToString());
 
         // Assert
-        var status = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result);
-        Assert.Equal(StatusCodes.Status200OK, status.StatusCode);
         var contentType = Assert.IsAssignableFrom<IContentTypeHttpResult>(result);
         Assert.Equal("application/schema+json", contentType.ContentType);
+        // Results.Text serves 200 implicitly (the per-plugin schema endpoint
+        // convention), so IStatusCodeHttpResult.StatusCode stays null.
+        var status = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result);
+        Assert.Null(status.StatusCode);
     }
 
     [Fact]
