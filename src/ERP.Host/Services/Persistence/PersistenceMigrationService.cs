@@ -92,7 +92,7 @@ public class PersistenceMigrationService
         }
 
         var lockName = GetLockName(context);
-        _logger.LogInformation("Persistence: acquiring advisory lock '{LockName}' for {Context}", 
+        _logger.LogInformation("Persistence: acquiring advisory lock '{LockName}' for {Context}",
             lockName, context.GetType().Name);
 
         var strategy = database.CreateExecutionStrategy();
