@@ -14,6 +14,13 @@ spec:
     metadata:
       labels:
         {{- include "erplight.selectorLabels" . | nindent 8 }}
+      {{- if .Values.telemetry.prometheus.enabled }}
+      annotations:
+        # Scraped by the CSA monitoring stack (TDS v2.0 §4.10).
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.telemetry.prometheus.port | quote }}
+        prometheus.io/path: /metrics
+      {{- end }}
     spec:
       serviceAccountName: {{ include "erplight.serviceAccountName" . }}
       # The workload needs its SA token for OpenBao Kubernetes auth (and for
@@ -33,6 +40,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            {{- if .Values.telemetry.prometheus.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.telemetry.prometheus.port }}
+            {{- end }}
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
@@ -48,6 +59,26 @@ spec:
               value: {{ .Values.jobs.enabled | quote }}
             - name: Outbox__AutoDispatch
               value: {{ .Values.outbox.autoDispatch | quote }}
+            {{- if .Values.telemetry.enabled }}
+            # OpenTelemetry (TDS v2.0 §4.10): the host reads the Telemetry
+            # section; exporters activate only when configured here.
+            - name: Telemetry__Enabled
+              value: "true"
+            {{- if .Values.telemetry.consoleExporter }}
+            - name: Telemetry__Exporters__Console__Enabled
+              value: "true"
+            {{- end }}
+            {{- if .Values.telemetry.otlpEndpoint }}
+            - name: Telemetry__OTLP__Endpoint
+              value: {{ .Values.telemetry.otlpEndpoint | quote }}
+            {{- end }}
+            {{- if .Values.telemetry.prometheus.enabled }}
+            - name: Telemetry__Prometheus__Enabled
+              value: "true"
+            - name: Telemetry__Prometheus__Port
+              value: {{ .Values.telemetry.prometheus.port | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.openbao.enabled }}
             - name: OpenBao__Enabled
               value: "true"

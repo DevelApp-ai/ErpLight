@@ -33,6 +33,16 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if and .Values.telemetry.enabled .Values.telemetry.prometheus.enabled .Values.networkPolicy.monitoring.enabled }}
+    # Prometheus scrapes from the CSA monitoring namespace (TDS §4.10).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.monitoring.namespaceSelector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.telemetry.prometheus.port }}
+    {{- end }}
   egress:
     # DNS (CoreDNS in kube-system on k3s).
     - to:
@@ -84,5 +94,15 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicy.zitadel.port }}
+    {{- end }}
+    {{- if and .Values.telemetry.enabled .Values.telemetry.otlpEndpoint .Values.networkPolicy.monitoring.enabled }}
+    # OTLP export to the CSA monitoring-namespace collector (TDS §4.10).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.monitoring.namespaceSelector | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.monitoring.otlpPort }}
     {{- end }}
 {{- end }}

@@ -14,7 +14,7 @@ namespace ERP.Host.Services.Observability;
 /// <summary>
 /// Service for configuring OpenTelemetry telemetry (metrics and tracing).
 /// </summary>
-public class TelemetryService
+public class TelemetryService : IDisposable
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<TelemetryService> _logger;
@@ -62,8 +62,22 @@ public class TelemetryService
             .AddHttpClientInstrumentation()
             .AddEntityFrameworkCoreInstrumentation();
 
-        // Add console exporter for development
-        tracerProviderBuilder.AddConsoleExporter();
+        // Add console exporter when enabled (development default via
+        // appsettings.Development.json; off in K8s where stdout stays clean)
+        if (telemetryConfig.GetValue<bool>("Exporters:Console:Enabled"))
+        {
+            tracerProviderBuilder.AddConsoleExporter();
+        }
+
+        // Add OTLP exporter if configured (K8s: CSA monitoring-namespace collector)
+        var otlpEndpoint = telemetryConfig.GetValue<string>("OTLP:Endpoint");
+        if (!string.IsNullOrEmpty(otlpEndpoint))
+        {
+            tracerProviderBuilder.AddOtlpExporter(options =>
+            {
+                options.Endpoint = new Uri(otlpEndpoint);
+            });
+        }
 
         // Add Jaeger exporter if configured
         var jaegerEndpoint = telemetryConfig.GetValue<string>("Jaeger:Endpoint");
@@ -96,23 +110,30 @@ public class TelemetryService
             .AddHttpClientInstrumentation()
             .AddMeter("ErpLight.*");
 
-        // Add console exporter for development
-        meterProviderBuilder.AddConsoleExporter();
+        // Add console exporter when enabled (development default; off in K8s)
+        if (telemetryConfig.GetValue<bool>("Exporters:Console:Enabled"))
+        {
+            meterProviderBuilder.AddConsoleExporter();
+        }
 
         // Add Prometheus exporter if configured
         var prometheusEnabled = telemetryConfig.GetValue<bool>("Prometheus:Enabled");
         if (prometheusEnabled)
         {
             var prometheusPort = telemetryConfig.GetValue<int>("Prometheus:Port");
+            if (prometheusPort <= 0)
+            {
+                prometheusPort = 9464;
+            }
+
             meterProviderBuilder.AddPrometheusExporter(options =>
             {
                 options.StartHttpListener = true;
-                options.HttpListenerPrefixes = new[] { $"http://*:{prometheusPort}/" };
+                options.HttpListenerPrefixes = new[] { $"http://+:{prometheusPort}/metrics/" };
             });
         }
 
-        // Add OTLP exporter if configured
-        var otlpEndpoint = telemetryConfig.GetValue<string>("OTLP:Endpoint");
+        // Add OTLP exporter if configured (K8s: CSA monitoring-namespace collector)
         if (!string.IsNullOrEmpty(otlpEndpoint))
         {
             meterProviderBuilder.AddOtlpExporter(options =>
@@ -152,7 +173,7 @@ public class TelemetryService
     public async Task ExecuteWithTracingAsync(string operationName, Func<Task> action)
     {
         using var activity = StartActivity(operationName);
-        
+
         if (activity != null)
         {
             activity.SetTag("operation", operationName);
@@ -181,7 +202,7 @@ public class TelemetryService
     public async Task<TResult> ExecuteWithTracingAsync<TResult>(string operationName, Func<Task<TResult>> func)
     {
         using var activity = StartActivity(operationName);
-        
+
         if (activity != null)
         {
             activity.SetTag("operation", operationName);

@@ -5,6 +5,7 @@ using ERP.Host.Services;
 using ERP.Host.Services.Auth;
 using ERP.Host.Services.Identity;
 using ERP.Host.Services.Jobs;
+using ERP.Host.Services.Observability;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
 using ERP.Host.Services.Postmaster;
@@ -74,6 +75,12 @@ builder.Services.AddSingleton<IEventPublisher, EventPublisher>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ICorrelationIdService, CorrelationIdService>();
 builder.Services.AddSingleton<ResilienceService>(); // PRT-2 (#53): retry/timeout/circuit-breaker building blocks
+// OpenTelemetry (TDS v2.0 §4.10, milestone M13): providers are built from the
+// Telemetry config section (no-op when Telemetry:Enabled is false; exporters
+// activate only when their endpoints are configured). Singletons so the DI
+// container disposes the providers on shutdown (TelemetryService : IDisposable).
+builder.Services.AddSingleton<TelemetryService>();
+builder.Services.AddSingleton<HealthMetricsService>();
 
 // Add Identity and Authentication
 builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
@@ -249,6 +256,10 @@ builder.Services.AddPluginApiPolicies();
 
 var app = builder.Build();
 
+// Build the OTel meter/tracer providers before serving traffic (no-op when
+// Telemetry:Enabled is false; OTLP/Prometheus activate only when configured).
+app.Services.GetRequiredService<TelemetryService>().Initialize();
+
 // Run startup migrations (TDS v2.0 §4.3, milestone M4). Persistence:AutoMigrate
 // defaults to true outside Development; set it to false in Development and in
 // tests. Fail-fast: a partially migrated database must never serve traffic.
@@ -325,6 +336,26 @@ app.Use(async (context, next) =>
     context.Items["CorrelationId"] = correlationId;
 
     await next();
+});
+
+// Health probe metrics (TDS v2.0 §4.10, milestone M13): every /health* call
+// is recorded into the OTel health counters/histogram (no-op when telemetry
+// is disabled), so dashboards and alerts see kubelet probe failures too.
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/health"))
+    {
+        await next();
+        return;
+    }
+
+    var probeStopwatch = System.Diagnostics.Stopwatch.StartNew();
+    await next();
+    var healthMetrics = context.RequestServices.GetService<HealthMetricsService>();
+    healthMetrics?.RecordHealthCheck(
+        context.Request.Path.Value ?? "/health",
+        context.Response.StatusCode == StatusCodes.Status200OK ? HealthStatus.Healthy : HealthStatus.Unhealthy,
+        probeStopwatch.Elapsed.TotalMilliseconds);
 });
 
 // Health probe mapping (TDS v2.0 §4.11, R12, milestone M13): /health/live is

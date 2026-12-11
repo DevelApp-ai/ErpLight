@@ -34,10 +34,21 @@ externalSecret:
   # client (e.g. PJR's API key).
   enabled: true
 
+telemetry:
+  # OTLP to the CSA monitoring-namespace collector + Prometheus scrape
+  # endpoint (TDS v2.0 §4.10); see deploy/monitoring for dashboards/alerts.
+  enabled: true
+  otlpEndpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
+  prometheus:
+    enabled: true
+    port: 9464
+
 networkPolicy:
   # Talos default service CIDR; patch at promote time if the cluster differs.
   apiServerCidr: "10.96.0.0/12"
   zitadel:
+    enabled: true
+  monitoring:
     enabled: true
 
 plugins:

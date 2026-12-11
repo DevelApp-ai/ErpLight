@@ -109,6 +109,21 @@ outbox:
   # Outbox auto-dispatch (TDS §4.6): enabled outside development by convention.
   autoDispatch: true
 
+telemetry:
+  # OpenTelemetry (TDS v2.0 §4.10): off by default in the app; the K8s
+  # environments enable it in values-staging/values-prod (OTLP to the CSA
+  # monitoring-namespace collector + a Prometheus scrape endpoint exposed
+  # via prometheus.io/* pod annotations).
+  enabled: false
+  # OTLP endpoint, e.g. http://otel-collector.monitoring.svc.cluster.local:4318
+  otlpEndpoint: ""
+  # Console exporter is a development default (appsettings.Development.json);
+  # keep it off in K8s so stdout stays clean.
+  consoleExporter: false
+  prometheus:
+    enabled: false
+    port: 9464
+
 networkPolicy:
   # Default-deny for the workload with explicit allows; the namespace-level
   # default-deny lives in deploy/kustomize. k3s exempts node->pod kubelet
@@ -138,6 +153,13 @@ networkPolicy:
     selector:
       app.kubernetes.io/name: zitadel
     port: 8080
+  monitoring:
+    # Egress to the CSA monitoring namespace (OTLP collector) and ingress
+    # for Prometheus scrapes, active when telemetry is enabled.
+    enabled: false
+    namespaceSelector:
+      kubernetes.io/metadata.name: monitoring
+    otlpPort: 4318
 
 resources: {}
   # limits:
