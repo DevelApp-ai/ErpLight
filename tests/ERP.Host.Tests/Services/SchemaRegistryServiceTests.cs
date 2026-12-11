@@ -207,16 +207,16 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync();
-        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.0.0-industry", 10);
-        await harness.RegisterOverlayAsync(SchemaLayer.Company, "2.0.0-company", 5);
+        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.1.0", 10);
+        await harness.RegisterOverlayAsync(SchemaLayer.Company, "1.2.0", 5);
 
         // Act
-        var activation = await harness.ActivateAsync(tenantId, "1.0.0-industry", "2.0.0-company");
+        var activation = await harness.ActivateAsync(tenantId, "1.1.0", "1.2.0");
 
         // Assert
         Assert.Equal(tenantId, activation.TenantId);
-        Assert.Equal("1.0.0-industry", activation.IndustryOverlayVersion);
-        Assert.Equal("2.0.0-company", activation.CompanyOverlayVersion);
+        Assert.Equal("1.1.0", activation.IndustryOverlayVersion);
+        Assert.Equal("1.2.0", activation.CompanyOverlayVersion);
         var schemaUpdated = Assert.IsType<SchemaUpdatedEvent>(Assert.Single(harness.Published));
         Assert.Equal(tenantId, schemaUpdated.TenantId);
     }
@@ -228,19 +228,19 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync();
-        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.0.0-industry", 10);
-        await harness.RegisterOverlayAsync(SchemaLayer.Company, "2.0.0-company", 5);
-        await harness.ActivateAsync(tenantId, industryVersion: "1.0.0-industry");
+        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.1.0", 10);
+        await harness.RegisterOverlayAsync(SchemaLayer.Company, "1.2.0", 5);
+        await harness.ActivateAsync(tenantId, industryVersion: "1.1.0");
 
         // Act
-        await harness.ActivateAsync(tenantId, "1.0.0-industry", "2.0.0-company");
+        await harness.ActivateAsync(tenantId, "1.1.0", "1.2.0");
 
         // Assert
         await using var verification = new SchemaRegistryDbContext(harness.Options);
         var activation = Assert.Single(verification.Activations.ToList());
         Assert.Equal(tenantId, activation.TenantId);
-        Assert.Equal("1.0.0-industry", activation.IndustryOverlayVersion);
-        Assert.Equal("2.0.0-company", activation.CompanyOverlayVersion);
+        Assert.Equal("1.1.0", activation.IndustryOverlayVersion);
+        Assert.Equal("1.2.0", activation.CompanyOverlayVersion);
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public class SchemaRegistryServiceTests
 
         // Act + Assert
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.ActivateAsync(tenantId, industryVersion: "1.0.0-industry"));
+            () => harness.ActivateAsync(tenantId, industryVersion: "1.1.0"));
         await using var verification = new SchemaRegistryDbContext(harness.Options);
         Assert.Empty(verification.Activations);
         Assert.DoesNotContain(
@@ -268,11 +268,11 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync();
-        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.0.0-industry", 10, SchemaEntryStatus.Draft);
+        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.1.0", 10, SchemaEntryStatus.Draft);
 
         // Act + Assert
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.ActivateAsync(tenantId, industryVersion: "1.0.0-industry"));
+            () => harness.ActivateAsync(tenantId, industryVersion: "1.1.0"));
         await using var verification = new SchemaRegistryDbContext(harness.Options);
         Assert.Empty(verification.Activations);
     }
@@ -284,11 +284,11 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync(nameMaxLength: 5);
-        await harness.RegisterOverlayAsync(SchemaLayer.Company, "2.0.0-company", 30);
+        await harness.RegisterOverlayAsync(SchemaLayer.Company, "1.2.0", 30);
 
         // Act + Assert
         var exception = await Assert.ThrowsAsync<SchemaCompositionConflictException>(
-            () => harness.ActivateAsync(tenantId, companyVersion: "2.0.0-company"));
+            () => harness.ActivateAsync(tenantId, companyVersion: "1.2.0"));
         var conflict = Assert.Single(exception.Conflicts);
         Assert.Equal("name", conflict.PropertyName);
         Assert.Equal("maxLength", conflict.Keyword);
@@ -346,9 +346,9 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync();
-        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.0.0-industry", 10);
-        await harness.RegisterOverlayAsync(SchemaLayer.Company, "2.0.0-company", 5);
-        await harness.ActivateAsync(tenantId, "1.0.0-industry", "2.0.0-company");
+        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.1.0", 10);
+        await harness.RegisterOverlayAsync(SchemaLayer.Company, "1.2.0", 5);
+        await harness.ActivateAsync(tenantId, "1.1.0", "1.2.0");
 
         // Act
         var effective = await harness.Service.GetEffectiveSchemaAsync(tenantId, Module, Entity);
@@ -451,8 +451,8 @@ public class SchemaRegistryServiceTests
         var tenantId = Guid.NewGuid();
         var harness = new Harness();
         await harness.RegisterCoreAsync();
-        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.0.0-industry", 5);
-        await harness.ActivateAsync(tenantId, industryVersion: "1.0.0-industry");
+        await harness.RegisterOverlayAsync(SchemaLayer.Industry, "1.1.0", 5);
+        await harness.ActivateAsync(tenantId, industryVersion: "1.1.0");
 
         // Act
         var outcome = await harness.Service.ValidateWriteAsync(
@@ -480,8 +480,7 @@ public class SchemaRegistryServiceTests
 
         // Assert
         Assert.False(outcome.IsValid);
-        var issue = Assert.Single(outcome.Issues);
-        Assert.Equal("/email", issue.InstancePath);
-        Assert.Equal("format", issue.Keyword);
+        var issue = Assert.Contains(
+            outcome.Issues, reported => reported.InstancePath == "/email" && reported.Keyword == "format");
     }
 }

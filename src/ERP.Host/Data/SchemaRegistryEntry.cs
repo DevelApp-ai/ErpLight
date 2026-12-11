@@ -36,7 +36,7 @@ public class SchemaRegistryEntry
     /// <summary>The layer this document lives in (core, industry, company, user).</summary>
     public SchemaLayer Layer { get; set; }
 
-    /// <summary>The semantic document version, e.g. "1.0.0" or "1.2.0-industry".</summary>
+    /// <summary>The document version, strict Major.Minor.Patch, e.g. "1.0.0".</summary>
     public string Version { get; set; } = string.Empty;
 
     /// <summary>The schema document, stored exactly as registered.</summary>

@@ -108,7 +108,7 @@ public class SchemaRegistryEndpointsTests
             {
                 new CompositionConflict(
                     "name", "maxLength", "Overlay relaxed a bound without a justified override",
-                    SchemaLayer.Company, "products.Product", "2.0.0-company"),
+                    SchemaLayer.Company, "products.Product", "1.2.0"),
             }));
 
         // Act
