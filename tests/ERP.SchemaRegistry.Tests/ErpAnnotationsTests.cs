@@ -1,4 +1,3 @@
-
 using System.Text.Json.Nodes;
 
 namespace ERP.SchemaRegistry.Tests;
