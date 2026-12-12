@@ -335,7 +335,7 @@ public class ModelingEndpointsTests
 
         // Act
         var result = await ModelingEndpoints.ListEffectiveRelationshipsAsync(
-            relationships.Object, Guid.NewGuid(), "12/12/2026");
+            relationships.Object, Guid.NewGuid(), "yesterday");
 
         // Assert
         var statusCode = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result);

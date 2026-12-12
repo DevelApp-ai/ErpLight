@@ -567,7 +567,7 @@ public class ModelingServiceTests
         Assert.All(events, emitted => Assert.Equal("Acme A/S", emitted.SourceValue));
         Assert.All(events, emitted => Assert.Equal("upper-case", emitted.Transform));
         Assert.Equal(
-            new[] { "order.displayName", "invoice.customerName" },
+            new[] { "invoice.customerName", "order.displayName" },
             events.Select(emitted => emitted.TargetPath).OrderBy(path => path, StringComparer.Ordinal).ToArray());
     }
 
