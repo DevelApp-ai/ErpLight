@@ -846,14 +846,14 @@ public sealed class DecisionTableEvaluator
 
         if (input.Type == DecisionValueType.Number)
         {
-            return double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var bound)
+            return double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var numberBound)
                 && value.Number.HasValue
-                && value.Number.Value >= bound;
+                && value.Number.Value >= numberBound;
         }
 
-        return DecisionTable.TryParseDate(operand, out var bound)
+        return DecisionTable.TryParseDate(operand, out var dateBound)
             && value.Date.HasValue
-            && value.Date.Value >= bound;
+            && value.Date.Value >= dateBound;
     }
 
     private static bool CompareAtMost(DecisionInput input, InputValue value, string? operand)
@@ -865,14 +865,14 @@ public sealed class DecisionTableEvaluator
 
         if (input.Type == DecisionValueType.Number)
         {
-            return double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var bound)
+            return double.TryParse(operand, NumberStyles.Float, CultureInfo.InvariantCulture, out var numberBound)
                 && value.Number.HasValue
-                && value.Number.Value <= bound;
+                && value.Number.Value <= numberBound;
         }
 
-        return DecisionTable.TryParseDate(operand, out var bound)
+        return DecisionTable.TryParseDate(operand, out var dateBound)
             && value.Date.HasValue
-            && value.Date.Value <= bound;
+            && value.Date.Value <= dateBound;
     }
 
     private static InputValue Coerce(DecisionInput input, JsonNode node)
