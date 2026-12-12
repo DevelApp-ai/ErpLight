@@ -80,7 +80,7 @@ public sealed record HierarchyDecision(bool Allowed, string? Reason = null)
 /// PostgreSQL ltree value for the generated path column (one indexed
 /// subtree scan). The engine is storage-agnostic: callers pass a parent
 /// lookup delegate, so EF, in-memory tests and the drift-gate lane all
-/// reuse the same rules.
+/// reuse the same rules. Node ids are Guids per the repo convention.
 /// </summary>
 public static class Hierarchy
 {
@@ -91,39 +91,35 @@ public static class Hierarchy
     /// Walks the ancestor chain nearest-first. A visited set stops the walk
     /// on malformed cyclic data instead of looping forever.
     /// </summary>
-    /// <typeparam name="TId">The node id type.</typeparam>
     /// <param name="nodeId">The node to walk from.</param>
     /// <param name="parentOf">Delegate returning the parent id, null at the root.</param>
     /// <returns>The ancestor ids, nearest parent first; empty at the root.</returns>
-    public static IReadOnlyList<TId> Ancestors<TId>(TId nodeId, Func<TId, TId?> parentOf)
-        where TId : notnull
+    public static IReadOnlyList<Guid> Ancestors(Guid nodeId, Func<Guid, Guid?> parentOf)
     {
         ArgumentNullException.ThrowIfNull(parentOf);
 
-        var ancestors = new List<TId>();
-        var visited = new HashSet<TId> { nodeId };
+        var ancestors = new List<Guid>();
+        var visited = new HashSet<Guid> { nodeId };
         var current = parentOf(nodeId);
         while (current is not null)
         {
-            if (!visited.Add(current))
+            if (!visited.Add(current.Value))
             {
                 break;
             }
 
-            ancestors.Add(current);
-            current = parentOf(current);
+            ancestors.Add(current.Value);
+            current = parentOf(current.Value);
         }
 
         return ancestors;
     }
 
     /// <summary>Returns the node depth: 0 at the root, 1 below it, and so on.</summary>
-    /// <typeparam name="TId">The node id type.</typeparam>
     /// <param name="nodeId">The node to measure.</param>
     /// <param name="parentOf">Delegate returning the parent id, null at the root.</param>
     /// <returns>The number of ancestors.</returns>
-    public static int Depth<TId>(TId nodeId, Func<TId, TId?> parentOf)
-        where TId : notnull
+    public static int Depth(Guid nodeId, Func<Guid, Guid?> parentOf)
     {
         return Ancestors(nodeId, parentOf).Count;
     }
@@ -134,30 +130,28 @@ public static class Hierarchy
     /// parent must not be a descendant of the node), and the declared
     /// maxDepth. The caller remains responsible for the parent existing.
     /// </summary>
-    /// <typeparam name="TId">The node id type.</typeparam>
     /// <param name="nodeId">The node being moved.</param>
     /// <param name="newParentId">The candidate parent, null for a root move.</param>
     /// <param name="parentOf">Delegate returning the parent id, null at the root.</param>
     /// <param name="options">The hierarchy options declared by the entity.</param>
     /// <returns>The decision with a refusal reason, or the allowed decision.</returns>
-    public static HierarchyDecision ValidateNewParent<TId>(
-        TId nodeId,
-        TId? newParentId,
-        Func<TId, TId?> parentOf,
+    public static HierarchyDecision ValidateNewParent(
+        Guid nodeId,
+        Guid? newParentId,
+        Func<Guid, Guid?> parentOf,
         HierarchyOptions options)
-        where TId : notnull
     {
         ArgumentNullException.ThrowIfNull(parentOf);
         ArgumentNullException.ThrowIfNull(options);
 
-        if (newParentId is not null && EqualityComparer<TId>.Default.Equals(newParentId, nodeId))
+        if (newParentId is not null && newParentId.Value == nodeId)
         {
             return new HierarchyDecision(false, "a node cannot be its own parent");
         }
 
         if (newParentId is not null)
         {
-            var parentAncestors = Ancestors(newParentId, parentOf);
+            var parentAncestors = Ancestors(newParentId.Value, parentOf);
             if (parentAncestors.Contains(nodeId))
             {
                 return new HierarchyDecision(false,
@@ -167,7 +161,7 @@ public static class Hierarchy
 
         if (options.MaxDepth is int maxDepth)
         {
-            var parentDepth = newParentId is null ? 0 : Depth(newParentId, parentOf);
+            var parentDepth = newParentId is null ? 0 : Depth(newParentId.Value, parentOf);
             if (parentDepth + 1 > maxDepth)
             {
                 return new HierarchyDecision(false,
@@ -184,19 +178,17 @@ public static class Hierarchy
     /// chain must be acyclic. Used by the write path to maintain the
     /// generated path column next to the adjacency list.
     /// </summary>
-    /// <typeparam name="TId">The node id type.</typeparam>
     /// <param name="nodeId">The node to build the path for.</param>
     /// <param name="parentOf">Delegate returning the parent id, null at the root.</param>
     /// <param name="segmentOf">Delegate returning the path segment of a node.</param>
     /// <returns>The dot-separated materialized path, root first.</returns>
-    public static string BuildPath<TId>(TId nodeId, Func<TId, TId?> parentOf, Func<TId, string> segmentOf)
-        where TId : notnull
+    public static string BuildPath(Guid nodeId, Func<Guid, Guid?> parentOf, Func<Guid, string> segmentOf)
     {
         ArgumentNullException.ThrowIfNull(parentOf);
         ArgumentNullException.ThrowIfNull(segmentOf);
 
         var segments = new List<string>();
-        var visited = new HashSet<TId> { nodeId };
+        var visited = new HashSet<Guid> { nodeId };
         var current = nodeId;
         while (true)
         {
@@ -214,13 +206,13 @@ public static class Hierarchy
                 break;
             }
 
-            if (!visited.Add(parent))
+            if (!visited.Add(parent.Value))
             {
                 throw new InvalidOperationException(
                     "the parent chain contains a cycle; the ltree path cannot be materialized");
             }
 
-            current = parent;
+            current = parent.Value;
         }
 
         segments.Reverse();
