@@ -252,7 +252,9 @@ public class ModelingEndpointsTests
                 AttributesJson = """{"share":50}""",
             });
         using var body = Body(
-            $$"""{"fromPartyRef":"{{from}}","toPartyRef":"{{to}}","typeCode":"supplier-of","validFrom":"2026-01-01","attributes":{"share":50}}""");
+            """{"fromPartyRef":"{from}","toPartyRef":"{to}","typeCode":"supplier-of","validFrom":"2026-01-01","attributes":{"share":50}}"""
+                .Replace("{from}", from.ToString())
+                .Replace("{to}", to.ToString()));
 
         // Act
         var result = await ModelingEndpoints.AddRelationshipAsync(relationships.Object, body);
@@ -390,7 +392,8 @@ public class ModelingEndpointsTests
                 ConsentBasis = "legitimate-interest",
             });
         using var body = Body(
-            $$"""{"partyRef":"{{partyRef}}","type":"email","value":"ops@example.com","isPrimary":true,"consent":{"basis":"legitimate-interest","grantedOn":"2026-01-01","source":"signup form"}}""");
+            """{"partyRef":"{partyRef}","type":"email","value":"ops@example.com","isPrimary":true,"consent":{"basis":"legitimate-interest","grantedOn":"2026-01-01","source":"signup form"}}"""
+                .Replace("{partyRef}", partyRef.ToString()));
 
         // Act
         var result = await ModelingEndpoints.AddContactMechanismAsync(contacts.Object, body);
@@ -413,7 +416,8 @@ public class ModelingEndpointsTests
         // Arrange
         var contacts = new Mock<IContactMechanismService>();
         using var body = Body(
-            $$"""{"partyRef":"{{Guid.NewGuid()}}","type":"email","value":"ops@example.com","consent":{"grantedOn":"January 1st"}}""");
+            """{"partyRef":"{partyRef}","type":"email","value":"ops@example.com","consent":{"grantedOn":"January 1st"}}"""
+                .Replace("{partyRef}", Guid.NewGuid().ToString()));
 
         // Act
         var result = await ModelingEndpoints.AddContactMechanismAsync(contacts.Object, body);
