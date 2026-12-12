@@ -55,6 +55,9 @@ public class TelemetryService : IDisposable
             .SetResourceBuilder(resourceBuilder)
             .AddSource("ErpLight")
             .AddSource("ERP.*")
+            // PJR-3 alignment: job spans from SharedKernel/PluginJobRunner
+            // use the DevelApp.PluginJobRunner source.
+            .AddSource("DevelApp.*")
             .AddAspNetCoreInstrumentation(options =>
             {
                 options.RecordException = true;
@@ -108,7 +111,9 @@ public class TelemetryService : IDisposable
             .SetResourceBuilder(resourceBuilder)
             .AddAspNetCoreInstrumentation()
             .AddHttpClientInstrumentation()
-            .AddMeter("ErpLight.*");
+            .AddMeter("ErpLight.*")
+            // Job/outbox outcome meters from SharedKernel (DevelApp.*).
+            .AddMeter("DevelApp.*");
 
         // Add console exporter when enabled (development default; off in K8s)
         if (telemetryConfig.GetValue<bool>("Exporters:Console:Enabled"))

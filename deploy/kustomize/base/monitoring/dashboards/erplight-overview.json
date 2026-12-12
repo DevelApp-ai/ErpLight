@@ -83,6 +83,24 @@
       "targets": [ { "expr": "sum({__name__=~\".*plugin.*health.*checks.*total.*\"}) - sum({__name__=~\".*plugin.*health.*checks.*failed.*\"})", "legendFormat": "healthy plugin checks", "refId": "A" } ],
       "title": "Plugin health checks (total minus failed)",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 18 },
+      "id": 9,
+      "targets": [ { "expr": "sum(increase({__name__=~\".*pjr_job_failures.*\"}[5m]))", "legendFormat": "job failures /5m", "refId": "A" } ],
+      "title": "Job failures (pjr.job.failures)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 18 },
+      "id": 10,
+      "targets": [ { "expr": "sum(increase({__name__=~\".*outbox.*failed.*\"}[5m]))", "legendFormat": "outbox failures /5m", "refId": "A" } ],
+      "title": "Outbox delivery failures (dead-letter risk)",
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",

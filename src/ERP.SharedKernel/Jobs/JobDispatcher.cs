@@ -131,6 +131,7 @@ public class JobDispatcher : BackgroundService
             // '{Executor}' is a display placeholder, not a format item.
             var message = $"No IJobExecutor registered for '{job.JobExecutor}'";
             await store.MarkOutcomeAsync(job, false, null, message, TimeSpan.Zero, cancellationToken);
+            JobTelemetry.RecordOutcome(false, 0);
             _logger.LogWarning("Jobs: no executor registered for '{Executor}' (job {JobId})", job.JobExecutor, job.JobId);
             return;
         }
@@ -161,6 +162,7 @@ public class JobDispatcher : BackgroundService
                     ? context.Log.Messages[^1]
                     : null;
                 await store.MarkOutcomeAsync(job, true, returnedJobData, message, stopwatch.Elapsed, cancellationToken);
+                JobTelemetry.RecordOutcome(true, stopwatch.Elapsed.TotalMilliseconds);
                 _logger.LogInformation(
                     "Jobs: {Executor} job {JobId} succeeded in {Duration}ms (correlation {CorrelationId})",
                     job.JobExecutor, job.JobId, stopwatch.Elapsed.TotalMilliseconds, context.CorrelationId);
@@ -168,6 +170,7 @@ public class JobDispatcher : BackgroundService
             else
             {
                 await store.MarkOutcomeAsync(job, false, null, error, stopwatch.Elapsed, cancellationToken);
+                JobTelemetry.RecordOutcome(false, stopwatch.Elapsed.TotalMilliseconds);
                 _logger.LogWarning(
                     "Jobs: {Executor} job {JobId} failed: {Error}",
                     job.JobExecutor, job.JobId, error);
@@ -177,6 +180,7 @@ public class JobDispatcher : BackgroundService
         {
             stopwatch.Stop();
             await store.MarkOutcomeAsync(job, false, null, ex.Message, stopwatch.Elapsed, cancellationToken);
+            JobTelemetry.RecordOutcome(false, stopwatch.Elapsed.TotalMilliseconds);
             _logger.LogWarning(
                 ex, "Jobs: {Executor} job {JobId} crashed: {Error}",
                 job.JobExecutor, job.JobId, ex.Message);

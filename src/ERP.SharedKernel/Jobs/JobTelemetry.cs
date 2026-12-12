@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 
 namespace ERP.SharedKernel.Jobs;
 
@@ -56,6 +58,26 @@ public static class JobTelemetry
     public static readonly ActivitySource ActivitySource = new(ActivitySourceName);
 
     /// <summary>
+    /// The meter name — the same substrate name as the activity source, so job
+    /// outcome metrics land next to job spans in the collector.
+    /// </summary>
+    public const string MeterName = "DevelApp.PluginJobRunner";
+
+    /// <summary>
+    /// The meter instance for job outcome metrics.
+    /// </summary>
+    public static readonly Meter Meter = new(MeterName);
+
+    private static readonly Counter<long> ExecutionsCounter =
+        Meter.CreateCounter<long>("pjr.job.executions", description: "Job executions by outcome (pjr.job.outcome tag: succeeded/failed)");
+
+    private static readonly Counter<long> FailuresCounter =
+        Meter.CreateCounter<long>("pjr.job.failures", description: "Failed job executions (executor failure, crash, or no executor registered)");
+
+    private static readonly Histogram<double> DurationHistogram =
+        Meter.CreateHistogram<double>("pjr.job.duration.ms", unit: "ms", description: "Job execution duration in milliseconds");
+
+    /// <summary>
     /// Starts a job-execution activity tagged with the job identity.
     /// Returns null when no listener is attached (standard Activity
     /// semantics), so callers must null-check before disposing.
@@ -91,5 +113,24 @@ public static class JobTelemetry
         }
 
         return activity;
+    }
+
+    /// <summary>
+    /// Records a job execution outcome on the meter. Pure BCL emission: no
+    /// OpenTelemetry dependency; the host's MeterProvider picks the meter up
+    /// via AddMeter("DevelApp.*") when telemetry is enabled, and the call is
+    /// a no-op when no listener is attached.
+    /// </summary>
+    /// <param name="success">Whether the job succeeded.</param>
+    /// <param name="durationMs">The execution duration in milliseconds.</param>
+    public static void RecordOutcome(bool success, double durationMs)
+    {
+        ExecutionsCounter.Add(1, new KeyValuePair<string, object?>("pjr.job.outcome", success ? "succeeded" : "failed"));
+        if (!success)
+        {
+            FailuresCounter.Add(1);
+        }
+
+        DurationHistogram.Record(durationMs);
     }
 }
