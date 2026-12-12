@@ -132,7 +132,8 @@ public class ModelingRulesServiceTests
                     Id: "tier-b"),
             },
             Version: version,
-            TenantId: tenantId);
+            TenantId: tenantId,
+            IsPublished: isPublished);
 
     private sealed class Harness
     {
@@ -381,7 +382,9 @@ public class ModelingRulesServiceTests
         Assert.True(decision.Matched);
         Assert.Equal("30", decision.Outputs["setupMinutes"]);
         Assert.Equal("A", decision.Outputs["line"]);
-        Assert.Equal(1, decision.MatchedRuleCount);
+        // The catch-all row matches too; the First hit policy takes the
+        // housing row for the outputs.
+        Assert.Equal(2, decision.MatchedRuleCount);
         Assert.Equal(
             "setupMinutes 30: partFamily = housing, 1 <= orderQuantity <= 99, "
                 + "from table 'Manufacturing Setup Matrix'",

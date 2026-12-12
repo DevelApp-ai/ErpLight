@@ -108,8 +108,9 @@ public static class RulesEndpoints
         {
             var table = await rules.GetEffectiveAsync(code, tenantScope, cancellationToken);
             // The wire document keeps the enum strings readable, matching
-            // the stored documents.
-            return Results.Json(table, Serialization);
+            // the stored documents; the explicit status keeps the
+            // IStatusCodeHttpResult contract the tests assert on.
+            return Results.Json(table, Serialization, statusCode: StatusCodes.Status200OK);
         }
         catch (KeyNotFoundException ex)
         {
