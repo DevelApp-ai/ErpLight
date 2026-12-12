@@ -54,7 +54,11 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx"
+
+    - name: Report failed tests
+      if: failure()
+      run: python3 .github/scripts/trx-report.py
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
