@@ -406,15 +406,61 @@ public sealed class DecisionTableTests
     [Fact]
     public void Evaluate_UnparseableNumberDoesNotMatch()
     {
-        // Arrange
-        var evaluator = new DecisionTableEvaluator(DiscountTable());
+        // Arrange: a table whose Number input is optional.
+        var table = new DecisionTable(
+            Code: "unparseable",
+            Inputs: new[] { new DecisionInput("amount", DecisionValueType.Number) },
+            Outputs: new[] { "band" },
+            Rules: new[]
+            {
+                new DecisionRule(
+                    Conditions: new[]
+                    {
+                        new DecisionCondition("amount", DecisionMatchKind.GreaterOrEqual, Value: "10000"),
+                    },
+                    Outputs: new[] { new DecisionOutputCell("band", "big") },
+                    Id: "big"),
+            });
 
-        // Act: a non-numeric total is blank, so the bound does not match.
-        var result = evaluator.Evaluate(new JsonObject { ["tier"] = "B", ["orderTotal"] = "plenty" });
+        // Act: a non-numeric value is blank, so the bound does not match.
+        var result = new DecisionTableEvaluator(table).Evaluate(new JsonObject { ["amount"] = "plenty" });
 
         // Assert
         Assert.False(result.Matched);
-        Assert.Contains("no rule matched", result.Why);
+        Assert.Equal("no rule matched in table 'unparseable'", result.Why);
+    }
+
+    [Fact]
+    public void Evaluate_UnparseableRequiredNumber_GatesAsMissing()
+    {
+        // Arrange: the required Number input receives a non-numeric value.
+        var table = new DecisionTable(
+            Code: "unparseable-required",
+            Inputs: new[]
+            {
+                new DecisionInput("amount", DecisionValueType.Number, Required: true),
+            },
+            Outputs: new[] { "band" },
+            Rules: new[]
+            {
+                new DecisionRule(
+                    Conditions: new[]
+                    {
+                        new DecisionCondition("amount", DecisionMatchKind.GreaterOrEqual, Value: "10000"),
+                    },
+                    Outputs: new[] { new DecisionOutputCell("band", "big") },
+                    Id: "big"),
+            });
+
+        // Act
+        var result = new DecisionTableEvaluator(table).Evaluate(new JsonObject { ["amount"] = "plenty" });
+
+        // Assert: an unparseable required number is blank, so the
+        // required gate reports it as missing.
+        Assert.False(result.Matched);
+        Assert.Equal(
+            "required input 'amount' is missing, from table 'unparseable-required'",
+            result.Why);
     }
 
     [Fact]
