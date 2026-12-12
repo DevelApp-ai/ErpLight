@@ -78,7 +78,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_AddCategory_BuildsPathAndBreadcrumb()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act
         var root = await harness.Taxonomy.AddCategoryAsync("Electronics");
@@ -96,7 +96,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_AddCategory_SealedParentRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var parent = await harness.Taxonomy.AddCategoryAsync("Legal Entities", isSealed: true);
 
         // Act + Assert
@@ -109,7 +109,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_AddCategory_DuplicateNameUnderParentRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Taxonomy.AddCategoryAsync("Electronics");
         await harness.Taxonomy.AddCategoryAsync("Laptops");
 
@@ -123,7 +123,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_AddCategory_UnknownParentThrows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var unknown = Guid.NewGuid();
 
         // Act + Assert
@@ -135,7 +135,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_Retire_WithChildrenRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var root = await harness.Taxonomy.AddCategoryAsync("Electronics");
         await harness.Taxonomy.AddCategoryAsync("Laptops", root.Id);
 
@@ -149,7 +149,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_Retire_WithUsageRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var root = await harness.Taxonomy.AddCategoryAsync("Electronics");
         root.UsageCount = 5;
         await harness.Database.SaveChangesAsync();
@@ -164,7 +164,7 @@ public class ModelingServiceTests
     public async Task Taxonomy_Retire_UnreferencedLeafRemovesRow()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var root = await harness.Taxonomy.AddCategoryAsync("Electronics");
 
         // Act
@@ -182,7 +182,7 @@ public class ModelingServiceTests
     public async Task Relationships_Add_PersistsRow()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("parent-of", "child-of");
         var from = Guid.NewGuid();
         var to = Guid.NewGuid();
@@ -203,7 +203,7 @@ public class ModelingServiceTests
     public async Task Relationships_Add_SelfRelationshipRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("parent-of", "child-of");
         var party = Guid.NewGuid();
 
@@ -218,7 +218,7 @@ public class ModelingServiceTests
     public async Task Relationships_Add_UnregisteredTypeThrows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act + Assert
         await Assert.ThrowsAsync<KeyNotFoundException>(
@@ -230,7 +230,7 @@ public class ModelingServiceTests
     public async Task Relationships_Add_OverlappingPeriodRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("supplier-of");
         var from = Guid.NewGuid();
         var to = Guid.NewGuid();
@@ -248,7 +248,7 @@ public class ModelingServiceTests
     public async Task Relationships_Add_CardinalityMaximumRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("primary-carrier-of", maxCardinality: 2);
         var from = Guid.NewGuid();
         await harness.Relationships.AddRelationshipAsync(
@@ -267,7 +267,7 @@ public class ModelingServiceTests
     public async Task Relationships_ListEffective_ReturnsOnlyEffectiveRows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("supplier-of");
         var party = Guid.NewGuid();
         await harness.Relationships.AddRelationshipAsync(
@@ -287,7 +287,7 @@ public class ModelingServiceTests
     public async Task Relationships_GetInverse_ReturnsRegistryInverse()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Relationships.RegisterTypeAsync("parent-of", "child-of");
 
         // Act
@@ -303,7 +303,7 @@ public class ModelingServiceTests
     public async Task Contacts_Add_InvalidEmailRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act + Assert
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -315,7 +315,7 @@ public class ModelingServiceTests
     public async Task Contacts_Add_DuplicatePrimaryRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var party = Guid.NewGuid();
         await harness.Contacts.AddAsync(party, new ContactMechanism("email", "ops@example.com", IsPrimary: true));
 
@@ -329,7 +329,7 @@ public class ModelingServiceTests
     public async Task Contacts_Add_WithConsentPersistsConsentColumns()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var party = Guid.NewGuid();
         var grantedOn = Today.AddDays(-30);
 
@@ -354,7 +354,7 @@ public class ModelingServiceTests
     public async Task Contacts_List_ReturnsPartyMechanisms()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var party = Guid.NewGuid();
         var other = Guid.NewGuid();
         await harness.Contacts.AddAsync(party, new ContactMechanism("email", "ops@example.com"));
@@ -380,7 +380,7 @@ public class ModelingServiceTests
     public async Task Status_Preview_LegalGuardedTransitionCarriesEffects()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor(new FakeStatusGuard("has-carrier", satisfied: true));
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
 
@@ -399,7 +399,7 @@ public class ModelingServiceTests
     public async Task Status_Preview_IllegalTransitionReasonListsLegalTargets()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor();
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
 
@@ -415,7 +415,7 @@ public class ModelingServiceTests
     public async Task Status_Preview_MissingGuardEvaluatorFailsClosed()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor(); // no guard registered
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
 
@@ -432,7 +432,7 @@ public class ModelingServiceTests
     public async Task Status_Preview_UnknownMachineThrows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor();
 
         // Act + Assert
@@ -444,7 +444,7 @@ public class ModelingServiceTests
     public async Task Status_Register_DuplicateTransitionThrows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor();
         var table = new[]
         {
@@ -461,7 +461,7 @@ public class ModelingServiceTests
     public async Task Status_Register_ReplacesExistingMachine()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor();
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
 
@@ -479,7 +479,7 @@ public class ModelingServiceTests
     public async Task Status_Apply_EmitsOneEventPerEffectKey()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor(new FakeStatusGuard("has-carrier", satisfied: true));
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
         var recordId = Guid.NewGuid();
@@ -502,7 +502,7 @@ public class ModelingServiceTests
     public async Task Status_Apply_RefusedTransitionThrowsAndEmitsNothing()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var status = harness.StatusFor();
         await status.RegisterTransitionsAsync("Orders", "Order", OrderMachine());
 
@@ -518,7 +518,7 @@ public class ModelingServiceTests
     public async Task Ownership_ValidateWrite_DerivedFieldRefusedWithOwningPath()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Ownership.RegisterOwnerAsync(new DataOwner("party.service", "service owner", "party"));
         await harness.Ownership.RegisterDerivationAsync(new Derivation(
             "party.legalName", new[] { "order.displayName", "invoice.customerName" }));
@@ -537,7 +537,7 @@ public class ModelingServiceTests
     public async Task Ownership_ValidateDerivedFrom_UnregisteredSourceRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Ownership.RegisterDerivationAsync(new Derivation("party.legalName", new[] { "order.displayName" }));
 
         // Act
@@ -553,7 +553,7 @@ public class ModelingServiceTests
     public async Task Ownership_Propagate_EmitsOneEventPerTarget()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Ownership.RegisterDerivationAsync(new Derivation(
             "party.legalName", new[] { "order.displayName", "invoice.customerName" }, Transform: "upper-case"));
 
@@ -575,7 +575,7 @@ public class ModelingServiceTests
     public async Task Ownership_Propagate_WithoutRegisteredSourcePlansNothing()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act
         var plan = await harness.Ownership.PropagateAsync("party.legalName", "Acme A/S");
@@ -589,7 +589,7 @@ public class ModelingServiceTests
     public async Task Ownership_FindStaleCopies_ReportsMismatchedAndMissingCopies()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         await harness.Ownership.RegisterDerivationAsync(new Derivation(
             "party.legalName", new[] { "order.displayName", "invoice.customerName" }));
         var copies = new[]
@@ -611,7 +611,7 @@ public class ModelingServiceTests
     public async Task Contracts_Add_PeriodEndingBeforeStartRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act + Assert
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -624,7 +624,7 @@ public class ModelingServiceTests
     public async Task Contracts_AddObligation_UnknownContractThrows()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
 
         // Act + Assert
         await Assert.ThrowsAsync<KeyNotFoundException>(
@@ -636,7 +636,7 @@ public class ModelingServiceTests
     public async Task Contracts_DueObligations_ReturnOnlyOpenDueEntries()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var contract = await harness.Contracts.AddContractAsync(
             new Contract(Guid.NewGuid(), null, null, Today.AddDays(-365), Today.AddDays(30)));
         await harness.Contracts.AddObligationAsync(
@@ -658,7 +658,7 @@ public class ModelingServiceTests
     public async Task Contracts_ValidateActiveOperation_ExpiredContractRefused()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var expired = await harness.Contracts.AddContractAsync(
             new Contract(Guid.NewGuid(), null, null, Today.AddDays(-365), Today.AddDays(-1)));
         var active = await harness.Contracts.AddContractAsync(
@@ -678,7 +678,7 @@ public class ModelingServiceTests
     public async Task Contracts_EvaluateRenewal_NoticeWindowRules()
     {
         // Arrange
-        using var harness = new Harness();
+        var harness = new Harness();
         var inside = await harness.Contracts.AddContractAsync(new Contract(
             Guid.NewGuid(), null, null, Today.AddDays(-365), Today.AddDays(10), AutoRenew: true, RenewalNoticeDays: 30));
         var before = await harness.Contracts.AddContractAsync(new Contract(
