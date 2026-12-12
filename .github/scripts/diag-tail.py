@@ -6,8 +6,9 @@ import re
 import sys
 
 ERR_RE = re.compile(
-    r"(?i)(error|exception|crash|killed|fatal|out of memory|test host|"
-    r"failed!|passed!|skipped!|abort)")
+    r"(?i)(^\s*failed\s|error message|exception|crash|killed|fatal|"
+    r"out of memory|test host|failed!|passed!|skipped!|abort|"
+    r"stack trace|at erp\.)")
 SUMMARY_RE = re.compile(r"(Finished:|Passed!|Failed!|Skipped!|Test Run )")
 
 
@@ -42,15 +43,15 @@ def main():
     print("::warning title=TEST LOG SIZE::%d bytes, %d lines captured" % (len(data), len(lines)))
 
     # Report A: error-ish lines across the whole log.
-    errors = [line for line in lines if ERR_RE.search(line)][:60]
-    chunked("LOG ERRORS", "\n".join(errors), max_chunks=4)
+    errors = [line for line in lines if ERR_RE.search(line)][:120]
+    chunked("LOG ERRORS", "\n".join(errors), max_chunks=5)
 
     # Report B: project summary lines across the whole log.
     summaries = [line for line in lines if SUMMARY_RE.search(line)][:40]
     chunked("LOG SUMMARIES", "\n".join(summaries), max_chunks=2)
 
     # Report C: the tail of the log.
-    chunked("LOG TAIL", data[-3000:], max_chunks=3)
+    chunked("LOG TAIL", data[-2600:], max_chunks=2)
 
 
 if __name__ == "__main__":
