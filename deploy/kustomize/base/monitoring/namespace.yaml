@@ -1,0 +1,9 @@
+# Dedicated namespace for the observability stack (M13, #25). The workload
+# tier (deploy/helm/erplight) references this namespace by its automatic
+# kubernetes.io/metadata.name label for the telemetry egress/scrape allows.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    app.kubernetes.io/part-of: erplight

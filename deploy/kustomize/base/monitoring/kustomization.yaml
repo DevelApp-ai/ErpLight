@@ -1,0 +1,25 @@
+# Monitoring stack (M13, TDS v2.0 §4.11, issue #25): OpenTelemetry collector,
+# Prometheus and Grafana in a dedicated "monitoring" namespace. Mirrors the
+# proven CSA layout (CloudSphereAcademy infra/k8s/base/monitoring).
+#
+# Data flow: ERP.Host -> OTLP HTTP 4318 (helm telemetry.otlpEndpoint) ->
+# otel-collector -> Prometheus exporter :8889 <- Prometheus scrape <- Grafana.
+# The erplight workload NetworkPolicy allows egress to this namespace and
+# ingress from it (scrapes) when telemetry is enabled (deploy/helm/erplight).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - otel-collector.yaml
+  - prometheus.yaml
+  - grafana.yaml
+  - monitoring-netpols.yaml
+configMapGenerator:
+  - name: prometheus-rules
+    files:
+      - rules/erplight-alerts.yml
+  - name: grafana-dashboards
+    files:
+      - dashboards/erplight-overview.json
+generatorOptions:
+  disableNameSuffixHash: true
