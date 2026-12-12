@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- NuGet Package Configuration -->
+    <PackageId>DevelApp.ErpLight.ModelingPrimitives</PackageId>
+    <!-- Continues the org version line: SharedKernel 1.4.0 was cut by M12,
+         SchemaRegistry 1.5.0 by M15, so the modeling primitives ship as
+         1.6.0 (TDS v3.0 section 6, milestone M16). -->
+    <Version>1.6.0</Version>
+    <Authors>DevelApp.ai</Authors>
+    <Company>DevelApp.ai</Company>
+    <Description>Modeling primitives for ErpLight's JSON Schema-first model architecture (TDS v3.0 section 6, milestone M16): the hierarchy engine (adjacency-list cycle and depth guards with ltree path materialization), taxonomy registry rules (sealed categories, retire-with-usage-check, breadcrumbs), status state machines with registered transition tables, contact mechanisms with consent tracking, temporal peer-to-peer relationships, data ownership with correction-at-source propagation, and the customer contract and obligation register.</Description>
+    <PackageTags>ERP;Modeling;Hierarchy;Taxonomy;StateMachine;Relationships;ContactMechanisms;DataOwnership;Contracts</PackageTags>
+    <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The x-erplight annotation vocabulary (TDS v3.0 section 4.3), including
+         the x-erplight.hierarchy declaration added by the same 1.6.0 line. -->
+    <ProjectReference Include="..\ERP.SchemaRegistry\ERP.SchemaRegistry.csproj" />
+  </ItemGroup>
+
+</Project>

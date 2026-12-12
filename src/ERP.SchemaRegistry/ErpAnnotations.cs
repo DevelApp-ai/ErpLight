@@ -1,3 +1,4 @@
+
 using System.Text.Json.Nodes;
 
 namespace ERP.SchemaRegistry;
@@ -35,10 +36,14 @@ public static class ErpAnnotations
     /// <summary>Marks a field as a projection of an owner field (TDS v3.0 section 6.8).</summary>
     public const string DerivedFrom = "x-erplight.derived-from";
 
+    /// <summary>Hierarchy declaration for adjacency-list entities (TDS v3.0 section 6.1): path materialization, depth limit, cycle policy.</summary>
+    public const string Hierarchy = "x-erplight.hierarchy";
+
     /// <summary>All vocabulary keys, in declaration order.</summary>
     public static readonly IReadOnlyList<string> All = new[]
     {
-        Ui, PersonalData, Retention, Audit, Ai, Storage, DataOwner, DerivedFrom
+        Ui, PersonalData, Retention, Audit, Ai, Storage, DataOwner, DerivedFrom,
+        Hierarchy
     };
 
     /// <summary>
@@ -110,6 +115,9 @@ public static class ErpAnnotations
                 case Ai:
                     ValidateCategory(childPath, value, keyword, AiExposureLevels, issues);
                     break;
+                case Hierarchy:
+                    ValidateHierarchy(childPath, value, issues);
+                    break;
                 case DataOwner:
                     if (value is not JsonValue owner || !owner.TryGetValue<string>(out var text)
                         || string.IsNullOrWhiteSpace(text))
@@ -148,6 +156,55 @@ public static class ErpAnnotations
             issues.Add(new AnnotationIssue(path, text,
                 "category must be one of: " + string.Join(", ", allowed)));
         }
+    }
+
+    private static void ValidateHierarchy(string path, JsonNode? value, List<AnnotationIssue> issues)
+    {
+        if (value is not JsonObject obj)
+        {
+            issues.Add(new AnnotationIssue(path, Hierarchy,
+                "must be an object with optional path, maxDepth and cycles members"));
+            return;
+        }
+
+        if (obj.TryGetPropertyValue("path", out var pathValue)
+            && (pathValue is not JsonValue pathFlag || !pathFlag.TryGetValue<bool>(out _)))
+        {
+            issues.Add(new AnnotationIssue(path + "/path", Hierarchy,
+                "'path' must be a boolean (true materializes the ltree path column)"));
+        }
+
+        if (obj.TryGetPropertyValue("maxDepth", out var depthValue) && !IsPositiveInteger(depthValue))
+        {
+            issues.Add(new AnnotationIssue(path + "/maxDepth", Hierarchy,
+                "'maxDepth' must be a positive integer"));
+        }
+
+        if (obj.TryGetPropertyValue("cycles", out var cyclesValue)
+            && (cyclesValue is not JsonValue cyclesFlag
+                || !cyclesFlag.TryGetValue<string>(out var cycles)
+                || !string.Equals(cycles, "forbidden", StringComparison.Ordinal)))
+        {
+            issues.Add(new AnnotationIssue(path + "/cycles", Hierarchy,
+                "'cycles' must be \"forbidden\""));
+        }
+    }
+
+    private static bool IsPositiveInteger(JsonNode? value)
+    {
+        if (value is not JsonValue number)
+        {
+            return false;
+        }
+
+        // Authored nodes carry the CLR backing type, parsed nodes carry a
+        // JSON element; try the exact type before the wider fallback.
+        if (number.TryGetValue<int>(out var depth))
+        {
+            return depth >= 1;
+        }
+
+        return number.TryGetValue<double>(out var wide) && wide >= 1 && Math.Truncate(wide) == wide;
     }
 }
 
