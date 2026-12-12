@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
     <ProjectReference Include="..\ERP.SchemaRegistry\ERP.SchemaRegistry.csproj" />
+    <ProjectReference Include="..\ERP.ModelingPrimitives\ERP.ModelingPrimitives.csproj" />
   </ItemGroup>
 
   <ItemGroup>

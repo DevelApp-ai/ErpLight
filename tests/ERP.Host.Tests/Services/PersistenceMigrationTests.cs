@@ -13,7 +13,8 @@ namespace ERP.Host.Tests.Services;
 /// <summary>
 /// Unit tests for PersistenceMigrationService (TDS v2.0 §4.3, milestone M4;
 /// outbox migration TDS §4.6, milestone M8; schema registry migration TDS
-/// v3.0 §4.3, milestone M15).
+/// v3.0 §4.3, milestone M15; modeling primitives migration TDS v3.0
+/// section 6, milestone M16).
 /// </summary>
 public class PersistenceMigrationTests
 {
@@ -85,6 +86,7 @@ public class PersistenceMigrationTests
         services.AddDbContext<OutboxDbContext>(o => o.UseInMemoryDatabase("outbox-db"));
         services.AddDbContext<JobDbContext>(o => o.UseInMemoryDatabase("jobs-db"));
         services.AddDbContext<SchemaRegistryDbContext>(o => o.UseInMemoryDatabase("schema-registry-db"));
+        services.AddDbContext<ModelingDbContext>(o => o.UseInMemoryDatabase("modeling-db"));
         services.AddDbContext<TestPluginContext>(o => o.UseInMemoryDatabase("plugin-db"));
         var provider = services.BuildServiceProvider();
         var migrator = CreateService(provider);
@@ -102,6 +104,7 @@ public class PersistenceMigrationTests
         Assert.True(scope.ServiceProvider.GetRequiredService<OutboxDbContext>().Database.IsInMemory());
         Assert.True(scope.ServiceProvider.GetRequiredService<JobDbContext>().Database.IsInMemory());
         Assert.True(scope.ServiceProvider.GetRequiredService<SchemaRegistryDbContext>().Database.IsInMemory());
+        Assert.True(scope.ServiceProvider.GetRequiredService<ModelingDbContext>().Database.IsInMemory());
         Assert.True(scope.ServiceProvider.GetRequiredService<TestPluginContext>().Database.IsInMemory());
     }
 

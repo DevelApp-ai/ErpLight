@@ -5,6 +5,7 @@ using ERP.Host.Services;
 using ERP.Host.Services.Auth;
 using ERP.Host.Services.Identity;
 using ERP.Host.Services.Jobs;
+using ERP.Host.Services.Modeling;
 using ERP.Host.Services.Observability;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
@@ -186,6 +187,21 @@ builder.Services.AddSingleton<EffectiveSchemaCache>();
 builder.Services.AddScoped<ISchemaRegistryService, SchemaRegistryService>();
 builder.Services.AddScoped<IIntegrationEventHandler<SchemaUpdatedEvent>, SchemaCacheInvalidationHandler>();
 
+// Modeling primitives (TDS v3.0 section 6, milestone M16): the host owns
+// the storage and service layer for the primitive families: taxonomy
+// categories (ltree paths), party relationships and contact mechanisms,
+// registered status transition tables, field-level data ownership, and
+// contracts and obligations. The rule engines live in the
+// ERP.ModelingPrimitives package; the services delegate to them and
+// emit outbox events for transition side effects and propagation plans.
+builder.Services.AddDbContext<ModelingDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddScoped<ITaxonomyService, TaxonomyService>();
+builder.Services.AddScoped<IRelationshipService, RelationshipService>();
+builder.Services.AddScoped<IContactMechanismService, ContactMechanismService>();
+builder.Services.AddScoped<IStatusService, StatusService>();
+builder.Services.AddScoped<IDataOwnershipService, DataOwnershipService>();
+builder.Services.AddScoped<IContractService, ContractService>();
+
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
 // PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
 // drives cron/interval schedules whose fires emit pending Job rows via
@@ -322,6 +338,73 @@ app.MapPost(
     (string module, string entity, HttpRequest request, ISchemaRegistryService schemaRegistry, CancellationToken cancellationToken)
         => SchemaRegistryEndpoints.ValidateDocumentAsync(
             schemaRegistry, module, entity, request.Headers["X-Tenant-Id"], request.Body, cancellationToken))
+    .RequireAuthorization();
+
+// Modeling surface (TDS v3.0 section 6, milestone M16): the UI-facing
+// contracts over the primitive families: status transition preview and
+// legal targets, taxonomy breadcrumbs, the stale-fields view and
+// propagation planning, plus the write/query endpoints for categories,
+// relationships, contact mechanisms and contracts. All behind the
+// authorization policy like every other API surface.
+app.MapPost(
+    "/api/modeling/status/{module}/{entity}/preview",
+    (string module, string entity, HttpRequest request, IStatusService status, CancellationToken cancellationToken)
+        => ModelingEndpoints.PreviewStatusAsync(status, module, entity, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/modeling/status/{module}/{entity}/targets",
+    (string module, string entity, string from, IStatusService status, CancellationToken cancellationToken)
+        => ModelingEndpoints.GetLegalTargetsAsync(status, module, entity, from, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/taxonomy/categories",
+    (HttpRequest request, ITaxonomyService taxonomy, CancellationToken cancellationToken)
+        => ModelingEndpoints.AddCategoryAsync(taxonomy, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/modeling/taxonomy/categories/{id:guid}/breadcrumb",
+    (Guid id, ITaxonomyService taxonomy, CancellationToken cancellationToken)
+        => ModelingEndpoints.GetBreadcrumbAsync(taxonomy, id, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/ownership/stale-fields",
+    (HttpRequest request, IDataOwnershipService ownership, CancellationToken cancellationToken)
+        => ModelingEndpoints.FindStaleFieldsAsync(ownership, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/ownership/propagate",
+    (HttpRequest request, IDataOwnershipService ownership, CancellationToken cancellationToken)
+        => ModelingEndpoints.PropagateAsync(ownership, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/relationships",
+    (HttpRequest request, IRelationshipService relationships, CancellationToken cancellationToken)
+        => ModelingEndpoints.AddRelationshipAsync(relationships, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/modeling/relationships/{partyRef:guid}",
+    (Guid partyRef, string? on, IRelationshipService relationships, CancellationToken cancellationToken)
+        => ModelingEndpoints.ListEffectiveRelationshipsAsync(relationships, partyRef, on, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/contact-mechanisms",
+    (HttpRequest request, IContactMechanismService contacts, CancellationToken cancellationToken)
+        => ModelingEndpoints.AddContactMechanismAsync(contacts, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/modeling/contact-mechanisms/{partyRef:guid}",
+    (Guid partyRef, IContactMechanismService contacts, CancellationToken cancellationToken)
+        => ModelingEndpoints.ListContactMechanismsAsync(contacts, partyRef, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/modeling/contracts",
+    (HttpRequest request, IContractService contracts, CancellationToken cancellationToken)
+        => ModelingEndpoints.AddContractAsync(contracts, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/modeling/contracts/due-obligations",
+    (string? on, IContractService contracts, CancellationToken cancellationToken)
+        => ModelingEndpoints.GetDueObligationsAsync(contracts, on, cancellationToken))
     .RequireAuthorization();
 
 // Serve the merged OpenAPI document (the Swagger UI is development-only;
