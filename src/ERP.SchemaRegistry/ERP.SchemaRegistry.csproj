@@ -7,12 +7,14 @@
 
     <!-- NuGet Package Configuration -->
     <PackageId>DevelApp.ErpLight.SchemaRegistry</PackageId>
-    <!-- Continues the SharedKernel version line: 1.4.0 was cut by M12
-         (ESB-lite, PR #40), so the registry core ships as 1.5.0. -->
-    <Version>1.5.0</Version>
+    <!-- Continues the org version line: SharedKernel 1.4.0 was cut by M12
+         (ESB-lite, PR #40), the registry core shipped as 1.5.0 with M15, and
+         the x-erplight.hierarchy vocabulary addition ships as 1.6.0 with M16
+         (TDS v3.0 section 6.1). -->
+    <Version>1.6.0</Version>
     <Authors>DevelApp.ai</Authors>
     <Company>DevelApp.ai</Company>
-    <Description>Schema registry and composition engine for ErpLight's JSON Schema-first model architecture (TDS v3.0 sections 4 and 5.6, milestone M15): the x-erplight annotation vocabulary, additive-only schema versioning with deprecation records, the layered overlay composition engine (most-restrictive-wins merge with per-keyword layer attribution and audited justified overrides), the effective-schema inspector (layer attribution, layer-by-layer diffs, conflict traces with correction suggestions), and the draft 2020-12 validation pipeline with JSON-Pointer error paths for the host write path.</Description>
+    <Description>Schema registry and composition engine for ErpLight's JSON Schema-first model architecture (TDS v3.0 sections 4 and 5.6, milestone M15): the x-erplight annotation vocabulary (including the x-erplight.hierarchy declaration, TDS v3.0 section 6.1), additive-only schema versioning with deprecation records, the layered overlay composition engine (most-restrictive-wins merge with per-keyword layer attribution and audited justified overrides), the effective-schema inspector (layer attribution, layer-by-layer diffs, conflict traces with correction suggestions), and the draft 2020-12 validation pipeline with JSON-Pointer error paths for the host write path.</Description>
     <PackageTags>ERP;JsonSchema;SchemaRegistry;Composition;Overlay;Validation;Draft2020-12;Governance</PackageTags>
     <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
