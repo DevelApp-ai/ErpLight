@@ -55,8 +55,15 @@ public static class RulesEndpoints
             return Results.BadRequest(new { error = "The request body is not a valid decision table document." });
         }
 
-        if (table is null)
+        if (table is null
+            || table.Inputs is null
+            || table.Outputs is null
+            || table.Rules is null)
         {
+            // Deserializing a constructor-parameter type fills missing
+            // members with their type defaults, so an incomplete document
+            // arrives as null collections instead of a JsonException;
+            // the shape check keeps those out of the service.
             return Results.BadRequest(new { error = "The request body is not a valid decision table document." });
         }
 
