@@ -36,7 +36,8 @@ public class PersistenceMigrationService
     /// Migrates the host's own <see cref="ApplicationDbContext"/>, the
     /// outbox context (TDS v2.0 §4.6, milestone M8), the job ledger
     /// context (TDS v2.0 §4.7, milestone M12), the schema registry context
-    /// (TDS v3.0 §4.3, milestone M15) and the DbContext of every
+    /// (TDS v3.0 §4.3, milestone M15), the modeling primitives context
+    /// (TDS v3.0 §6, milestone M16) and the DbContext of every
     /// loaded plugin that implements <see cref="IDataModule"/>.
     /// </summary>
     public async Task MigrateAllAsync(IReadOnlyList<IPluginModule> plugins, CancellationToken cancellationToken = default)
@@ -63,6 +64,13 @@ public class PersistenceMigrationService
         var schemaRegistryContext = _serviceProvider.GetRequiredService<SchemaRegistryDbContext>();
         _logger.LogInformation("Persistence: migrating schema registry SchemaRegistryDbContext");
         await MigrateAsync(schemaRegistryContext, cancellationToken);
+
+        // Modeling primitives (TDS v3.0 section 6, milestone M16): the
+        // taxonomy, party, status, ownership and legal tables live in
+        // their own schemas in the same database.
+        var modelingContext = _serviceProvider.GetRequiredService<ModelingDbContext>();
+        _logger.LogInformation("Persistence: migrating modeling ModelingDbContext");
+        await MigrateAsync(modelingContext, cancellationToken);
 
         foreach (var plugin in plugins.Where(p => p is IDataModule))
         {
