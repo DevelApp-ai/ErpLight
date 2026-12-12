@@ -114,7 +114,8 @@ public sealed class DataOwnershipTests
         var copies = new[]
         {
             new DerivedCopy("order/confirmationEmail", "new@example.org"),
-            new DerivedCopy("invoice/billingEmail", "old@example.org")
+            new DerivedCopy("invoice/billingEmail", "old@example.org"),
+            new DerivedCopy("marketing/contactEmail", "new@example.org")
         };
 
         // Act
@@ -127,11 +128,12 @@ public sealed class DataOwnershipTests
     [Fact]
     public void FindStaleCopies_EmptyWhenCaughtUp()
     {
-        // Arrange: every copy matches the source.
+        // Arrange: every registered copy matches the source.
         var copies = new[]
         {
             new DerivedCopy("order/confirmationEmail", "new@example.org"),
-            new DerivedCopy("invoice/billingEmail", "new@example.org")
+            new DerivedCopy("invoice/billingEmail", "new@example.org"),
+            new DerivedCopy("marketing/contactEmail", "new@example.org")
         };
 
         // Act
