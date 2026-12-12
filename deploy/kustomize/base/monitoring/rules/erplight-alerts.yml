@@ -67,3 +67,23 @@ groups:
         annotations:
           summary: "ErpLight p95 /health* probe duration above 2s"
           description: "health.check.duration.ms histogram (unit: milliseconds); DB-bound readiness checks are slow."
+
+  - name: erplight.events
+    rules:
+      - alert: ErpLightJobFailures
+        expr: increase({__name__=~".*pjr_job_failures.*"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ErpLight job executions failing ({{ $value }} failures in 5m)"
+          description: "pjr.job.failures counter (SharedKernel JobTelemetry, source DevelApp.PluginJobRunner): executor failure, crash, or no executor registered. Failed rows stay in the job ledger for inspection."
+
+      - alert: ErpLightOutboxFailures
+        expr: increase({__name__=~".*outbox.*failed.*"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ErpLight outbox deliveries failing ({{ $value }} failed attempts in 5m)"
+          description: "outbox.messages.failed counter (SharedKernel OutboxTelemetry). Attempts retry with exponential backoff; after MaxAttempts the message is parked as a dead letter (Failed) - a persistent increase means dead letters are accumulating."

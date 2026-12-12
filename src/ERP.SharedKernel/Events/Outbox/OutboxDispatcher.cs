@@ -174,6 +174,7 @@ public class OutboxDispatcher : BackgroundService
             }
 
             await store.MarkDispatchedAsync(message, cancellationToken);
+            OutboxTelemetry.RecordDispatched();
         }
         catch (Exception ex)
         {
@@ -207,6 +208,7 @@ public class OutboxDispatcher : BackgroundService
         }
 
         await store.MarkFailedAsync(message, error, nextAttemptAt, cancellationToken);
+        OutboxTelemetry.RecordFailed();
         _logger.LogWarning(
             "Outbox: dispatch of {EventType} {EventId} failed (attempt {Attempt}/{MaxAttempts}): {Error}",
             message.EventType, message.Id, attempts, _options.MaxAttempts, error);
