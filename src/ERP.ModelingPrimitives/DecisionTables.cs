@@ -896,8 +896,8 @@ public sealed class DecisionTableEvaluator
                 case DecisionValueType.String:
                     return new InputValue(true, text, null, null, null);
                 case DecisionValueType.Number:
-                    return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-                        ? new InputValue(true, text, number, null, null)
+                    return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedNumber)
+                        ? new InputValue(true, text, parsedNumber, null, null)
                         : default;
                 case DecisionValueType.Boolean:
                     return bool.TryParse(text, out var boolean)
