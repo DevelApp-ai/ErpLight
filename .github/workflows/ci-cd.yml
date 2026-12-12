@@ -60,6 +60,12 @@ jobs:
       if: failure()
       run: python3 .github/scripts/trx-report.py
       
+    - name: Diagnose test run
+      if: failure()
+      run: |
+        dotnet test ErpLight.sln --no-build --configuration Release --nologo -v n > test-diag.log 2>&1
+        python3 .github/scripts/diag-tail.py test-diag.log
+      
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
       uses: codecov/codecov-action@v7
