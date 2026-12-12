@@ -202,6 +202,12 @@ builder.Services.AddScoped<IStatusService, StatusService>();
 builder.Services.AddScoped<IDataOwnershipService, DataOwnershipService>();
 builder.Services.AddScoped<IContractService, ContractService>();
 
+// Decision tables (TDS v3.0 section 6.7, milestone M17): tier T2 decision
+// logic as versioned registry data in rules.decision_table, resolved with
+// the tenant overlay and evaluated through the primitives evaluator with
+// the why-panel trace.
+builder.Services.AddScoped<IDecisionTableService, DecisionTableService>();
+
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
 // PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
 // drives cron/interval schedules whose fires emit pending Job rows via
@@ -405,6 +411,27 @@ app.MapGet(
     "/api/modeling/contracts/due-obligations",
     (string? on, IContractService contracts, CancellationToken cancellationToken)
         => ModelingEndpoints.GetDueObligationsAsync(contracts, on, cancellationToken))
+    .RequireAuthorization();
+
+// Rules surface (TDS v3.0 section 6.7, milestone M17): tier T2 decision
+// tables as versioned registry data: registration, the tenant-aware
+// effective-table read, and server-side evaluation with the why-panel
+// trace. All behind the authorization policy like every other API
+// surface.
+app.MapPost(
+    "/api/rules/decision-tables",
+    (HttpRequest request, IDecisionTableService rules, CancellationToken cancellationToken)
+        => RulesEndpoints.RegisterDecisionTableAsync(rules, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/rules/decision-tables/{code}",
+    (string code, HttpRequest request, IDecisionTableService rules, CancellationToken cancellationToken)
+        => RulesEndpoints.GetEffectiveDecisionTableAsync(rules, code, request.Headers["X-Tenant-Id"], cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/rules/evaluate",
+    (HttpRequest request, IDecisionTableService rules, CancellationToken cancellationToken)
+        => RulesEndpoints.EvaluateAsync(rules, request.Body, request.Headers["X-Tenant-Id"], cancellationToken))
     .RequireAuthorization();
 
 // Serve the merged OpenAPI document (the Swagger UI is development-only;
