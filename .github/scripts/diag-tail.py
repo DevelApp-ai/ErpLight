@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""TEMP CI diagnostics (M17 PR1): emit the tail of a log file as a small
-number of error annotations so the failing command's own output is
-visible in the checks view without log access."""
+"""TEMP CI diagnostics (M17 PR1): emit the tail of the captured test log
+as a small number of error annotations so the actual failing command
+output is visible in the checks view without log access."""
 import sys
 
 CHUNK = 1400
@@ -13,6 +13,7 @@ def main():
         print("::error title=DIAG::usage: diag-tail.py <logfile>")
         return
     data = open(sys.argv[1], "rb").read().decode("utf-8", "replace")
+    print("::warning title=TEST LOG SIZE::%d bytes captured" % len(data))
     tail = data[-CHUNK * MAX_CHUNKS:]
     safe = tail.replace("%", "%25").replace("\r", "%0D")
     lines = safe.split("\n")
