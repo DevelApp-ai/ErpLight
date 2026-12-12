@@ -8,13 +8,14 @@
     <!-- NuGet Package Configuration -->
     <PackageId>DevelApp.ErpLight.ModelingPrimitives</PackageId>
     <!-- Continues the org version line: SharedKernel 1.4.0 was cut by M12,
-         SchemaRegistry 1.5.0 by M15, so the modeling primitives ship as
-         1.6.0 (TDS v3.0 section 6, milestone M16). -->
-    <Version>1.6.0</Version>
+         SchemaRegistry 1.5.0 by M15, modeling primitives 1.6.0 by M16,
+         so the decision-table line ships as 1.7.0 (TDS v3.0 section 6.7,
+         milestone M17). -->
+    <Version>1.7.0</Version>
     <Authors>DevelApp.ai</Authors>
     <Company>DevelApp.ai</Company>
-    <Description>Modeling primitives for ErpLight's JSON Schema-first model architecture (TDS v3.0 section 6, milestone M16): the hierarchy engine (adjacency-list cycle and depth guards with ltree path materialization), taxonomy registry rules (sealed categories, retire-with-usage-check, breadcrumbs), status state machines with registered transition tables, contact mechanisms with consent tracking, temporal peer-to-peer relationships, data ownership with correction-at-source propagation, and the customer contract and obligation register.</Description>
-    <PackageTags>ERP;Modeling;Hierarchy;Taxonomy;StateMachine;Relationships;ContactMechanisms;DataOwnership;Contracts</PackageTags>
+    <Description>Modeling primitives for ErpLight's JSON Schema-first model architecture (TDS v3.0 section 6): the hierarchy engine (adjacency-list cycle and depth guards with ltree path materialization), taxonomy registry rules (sealed categories, retire-with-usage-check, breadcrumbs), status state machines with registered transition tables, contact mechanisms with consent tracking, temporal peer-to-peer relationships, data ownership with correction-at-source propagation, the customer contract and obligation register, and the DMN-style decision tables with why-panel traces (section 6.7, milestone M17).</Description>
+    <PackageTags>ERP;Modeling;Hierarchy;Taxonomy;StateMachine;Relationships;ContactMechanisms;DataOwnership;Contracts;DecisionTables;BusinessRules</PackageTags>
     <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
