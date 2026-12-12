@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """TEMP CI diagnostics (M17 PR1): parse TRX test results and emit one
-error annotation per failed test so the checks view names the failure."""
+error annotation per failed test plus a per-file summary so a missing
+or partial test project is visible in the checks view."""
 import glob
 import xml.etree.ElementTree as ET
 
@@ -8,12 +9,26 @@ MAX_DETAIL = 800
 
 
 def main():
+    files = sorted(glob.glob("**/test-results.trx", recursive=True))
+    print("::warning title=TRX DIAGNOSTICS::TRX files found: %d" % len(files))
     failed = 0
-    for path in sorted(glob.glob("**/test-results.trx", recursive=True)):
+    for path in files:
         try:
             tree = ET.parse(path)
-        except ET.ParseError:
+        except ET.ParseError as error:
+            print("::error title=TRX UNREADABLE::%s: %s" % (path, error))
             continue
+
+        total = 0
+        passed = 0
+        for result in tree.iter("UnitTestResult"):
+            total += 1
+            if result.get("outcome") == "Passed":
+                passed += 1
+        print(
+            "::warning title=TRX DIAGNOSTICS::%s: results=%d passed=%d"
+            % (path, total, passed))
+
         for result in tree.iter("UnitTestResult"):
             if result.get("outcome") != "Failed":
                 continue
@@ -23,12 +38,12 @@ def main():
             stack = None
             output = result.find("Output")
             if output is not None:
-                error = output.find("ErrorInfo")
-                if error is not None:
-                    node = error.find("Message")
+                error_info = output.find("ErrorInfo")
+                if error_info is not None:
+                    node = error_info.find("Message")
                     if node is not None and node.text:
                         message = node.text.strip()
-                    node = error.find("StackTrace")
+                    node = error_info.find("StackTrace")
                     if node is not None and node.text:
                         stack = node.text.strip()
                 if message is None:
@@ -42,8 +57,7 @@ def main():
                 detail = detail[:MAX_DETAIL]
             safe = detail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
             print("::error title=FAILED TEST::" + name + "\n" + safe)
-    if failed == 0:
-        print("::warning::TRX parsed, no failed tests found")
+    print("::warning title=TRX DIAGNOSTICS::failed results: %d" % failed)
 
 
 if __name__ == "__main__":
