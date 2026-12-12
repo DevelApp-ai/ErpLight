@@ -44,3 +44,24 @@ public sealed class FieldPropagationPlannedEvent : IntegrationEvent
     /// <summary>The named transform to apply before the copy; null means identity.</summary>
     public string? Transform { get; init; }
 }
+
+/// <summary>
+/// Outbox event (TDS v3.0 section 6.7, milestone M17): a decision table
+/// version was registered (re-registering the same slot replaces it).
+/// Consumers invalidate cached table definitions; the outbox event id
+/// makes the delivery idempotent.
+/// </summary>
+public sealed class DecisionTableUpdatedEvent : IntegrationEvent
+{
+    /// <summary>The registered table code.</summary>
+    public string Code { get; init; } = string.Empty;
+
+    /// <summary>The registered registry version.</summary>
+    public int Version { get; init; }
+
+    /// <summary>The tenant the version belongs to; null means the shared base table.</summary>
+    public Guid? TenantId { get; init; }
+
+    /// <summary>True when the registered version is published and therefore active.</summary>
+    public bool IsPublished { get; init; }
+}

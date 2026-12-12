@@ -247,3 +247,34 @@ public class LegalObligation
     /// <summary>UTC creation time.</summary>
     public DateTime CreatedAtUtc { get; set; }
 }
+
+/// <summary>
+/// One rules.decision_table row (TDS v3.0 section 6.7, milestone M17): a
+/// versioned decision table stored as registry data. The full table
+/// definition is the jsonb DefinitionJson document; Code, Version,
+/// TenantId and IsPublished mirror the definition's identity so the
+/// effective-table overlay resolves without parsing every document.
+/// </summary>
+public class DecisionTableRow
+{
+    /// <summary>Primary key.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>The table code, e.g. "Manufacturing Setup Matrix".</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>The registry version of this row.</summary>
+    public int Version { get; set; }
+
+    /// <summary>The tenant the version belongs to; null means the shared base table.</summary>
+    public Guid? TenantId { get; set; }
+
+    /// <summary>True when the version is published and therefore active.</summary>
+    public bool IsPublished { get; set; }
+
+    /// <summary>The full serialized decision table document.</summary>
+    public string DefinitionJson { get; set; } = string.Empty;
+
+    /// <summary>UTC creation time.</summary>
+    public DateTime CreatedAtUtc { get; set; }
+}
