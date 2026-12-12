@@ -115,7 +115,11 @@ public class ModelingRulesServiceTests
             Version: version,
             TenantId: tenantId);
 
-    private static DecisionTable Discount(string percent, int version = 1, string? tenantId = null)
+    private static DecisionTable Discount(
+        string percent,
+        int version = 1,
+        string? tenantId = null,
+        bool isPublished = true)
         => new(
             "Discount 2026.Q4",
             new[] { new DecisionInput("tier", DecisionValueType.String, Required: true) },
