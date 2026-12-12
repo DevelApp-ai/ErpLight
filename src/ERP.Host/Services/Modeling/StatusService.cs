@@ -36,8 +36,12 @@ public class StatusService : IStatusService
 
         // Duplicate guard names fail fast at construction: an ambiguous
         // guard registry is a configuration error, not a runtime decision.
+        // The cast gives the method group its target type; a bare method
+        // group defeats ToDictionary's type inference.
         _guards = (guards ?? throw new ArgumentNullException(nameof(guards)))
-            .ToDictionary(guard => guard.Name, guard => guard.Evaluate);
+            .ToDictionary(
+                guard => guard.Name,
+                guard => (Func<JsonObject?, StatusGuardResult>)guard.Evaluate);
     }
 
     /// <inheritdoc />

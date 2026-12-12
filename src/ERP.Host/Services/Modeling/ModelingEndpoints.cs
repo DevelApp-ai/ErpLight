@@ -211,10 +211,14 @@ public static class ModelingEndpoints
             return Results.BadRequest(new { error = ex.Message });
         }
 
-        if (!RequiredGuidOf(root, "fromPartyRef", out var fromPartyRef, out var fromError)
-            || !RequiredGuidOf(root, "toPartyRef", out var toPartyRef, out var toError))
+        if (!RequiredGuidOf(root, "fromPartyRef", out var fromPartyRef, out var fromError))
         {
-            return Results.BadRequest(new { error = fromError ?? toError });
+            return Results.BadRequest(new { error = fromError });
+        }
+
+        if (!RequiredGuidOf(root, "toPartyRef", out var toPartyRef, out var toError))
+        {
+            return Results.BadRequest(new { error = toError });
         }
 
         var typeCode = (string?)root["typeCode"];
@@ -223,10 +227,14 @@ public static class ModelingEndpoints
             return Results.BadRequest(new { error = "The relationship 'typeCode' is required." });
         }
 
-        if (!RequiredDateOf(root, "validFrom", out var validFrom, out var fromDateError)
-            || !OptionalDateOf(root, "validTo", out var validTo, out var toDateError))
+        if (!RequiredDateOf(root, "validFrom", out var validFrom, out var fromDateError))
         {
-            return Results.BadRequest(new { error = fromDateError ?? toDateError });
+            return Results.BadRequest(new { error = fromDateError });
+        }
+
+        if (!OptionalDateOf(root, "validTo", out var validTo, out var toDateError))
+        {
+            return Results.BadRequest(new { error = toDateError });
         }
 
         var attributes = root["attributes"] as JsonObject;
@@ -404,16 +412,24 @@ public static class ModelingEndpoints
             return Results.BadRequest(new { error = ex.Message });
         }
 
-        if (!OptionalGuidOf(root, "id", out var id, out var idError)
-            || !OptionalGuidOf(root, "relationshipRef", out var relationshipRef, out var relationshipError))
+        if (!OptionalGuidOf(root, "id", out var id, out var idError))
         {
-            return Results.BadRequest(new { error = idError ?? relationshipError });
+            return Results.BadRequest(new { error = idError });
         }
 
-        if (!RequiredDateOf(root, "validFrom", out var validFrom, out var fromDateError)
-            || !OptionalDateOf(root, "validTo", out var validTo, out var toDateError))
+        if (!OptionalGuidOf(root, "relationshipRef", out var relationshipRef, out var relationshipError))
         {
-            return Results.BadRequest(new { error = fromDateError ?? toDateError });
+            return Results.BadRequest(new { error = relationshipError });
+        }
+
+        if (!RequiredDateOf(root, "validFrom", out var validFrom, out var fromDateError))
+        {
+            return Results.BadRequest(new { error = fromDateError });
+        }
+
+        if (!OptionalDateOf(root, "validTo", out var validTo, out var toDateError))
+        {
+            return Results.BadRequest(new { error = toDateError });
         }
 
         var autoRenew = (bool?)root["autoRenew"] ?? false;
