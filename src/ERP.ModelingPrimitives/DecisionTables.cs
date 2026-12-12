@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace ERP.ModelingPrimitives;
@@ -919,11 +920,14 @@ public sealed class DecisionTableEvaluator
                 : new InputValue(true, booleanText, null, null, null);
         }
 
-        if (value.TryGetValue<double>(out var doubleValue))
+        // Numbers: TryGetValue<double> alone misses CLR-backed integral
+        // values (e.g. an int from a JsonObject initializer), so the exact
+        // CLR numeric types are tried first, then the element route that
+        // covers parsed JSON documents.
+        if (TryGetNumber(value, out var number, out var numberText))
         {
-            var numberText = doubleValue.ToString("R", CultureInfo.InvariantCulture);
             return input.Type == DecisionValueType.Number
-                ? new InputValue(true, numberText, doubleValue, null, null)
+                ? new InputValue(true, numberText, number, null, null)
                 : new InputValue(true, numberText, null, null, null);
         }
 
@@ -937,6 +941,55 @@ public sealed class DecisionTableEvaluator
         }
 
         return default;
+    }
+
+    private static bool TryGetNumber(JsonValue value, out double number, out string text)
+    {
+        if (value.TryGetValue<int>(out var intValue))
+        {
+            number = intValue;
+            text = intValue.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (value.TryGetValue<long>(out var longValue))
+        {
+            number = longValue;
+            text = longValue.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (value.TryGetValue<double>(out var doubleValue))
+        {
+            number = doubleValue;
+            text = doubleValue.ToString("R", CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (value.TryGetValue<float>(out var floatValue))
+        {
+            number = floatValue;
+            text = floatValue.ToString("R", CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (value.TryGetValue<decimal>(out var decimalValue))
+        {
+            number = (double)decimalValue;
+            text = decimalValue.ToString(CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (value.TryGetValue<JsonElement>(out var element) && element.ValueKind == JsonValueKind.Number)
+        {
+            number = element.GetDouble();
+            text = element.GetRawText();
+            return true;
+        }
+
+        number = 0;
+        text = string.Empty;
+        return false;
     }
 
     private static DecisionResult Fail(string why)
