@@ -54,8 +54,35 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx"
       
+    - name: Test failure diagnostics
+      if: failure()
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        import glob, xml.etree.ElementTree as ET
+        ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
+        def esc(s):
+            return (s or '').replace('%', '%25').replace('', '').replace('
+', '%0A')
+        for trx in glob.glob('**/test-results.trx', recursive=True):
+            tree = ET.parse(trx)
+            for r in tree.getroot().findall('.//t:UnitTestResult', ns):
+                if r.get('outcome') != 'Failed':
+                    continue
+                title = (r.get('testName') or 'unknown test').replace(',', '%2C').replace(':', ' ')
+                msg = ''
+                ei = r.find('t:Output/t:ErrorInfo/t:Message', ns)
+                if ei is not None and ei.text:
+                    msg = ei.text.strip()[:300]
+                stack = ''
+                st = r.find('t:Output/t:ErrorInfo/t:StackTrace', ns)
+                if st is not None and st.text:
+                    stack = chr(10).join(st.text.strip().splitlines()[:3])[:500]
+                combined = msg + (chr(10) + stack if stack else '')
+                print('::error title=FAILED TEST ' + title + '::' + esc(combined))
+        PY
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
       uses: codecov/codecov-action@v7
