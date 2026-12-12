@@ -1,0 +1,129 @@
+# OpenTelemetry collector (M13, #25): the single OTLP entry point for ERP.Host.
+# Metrics are converted on the spot to a Prometheus scrape endpoint (the
+# contrib distribution ships the prometheus exporter); traces are accepted and
+# logged at basic verbosity - a trace backend (Tempo/Jaeger) is a follow-up.
+#
+# Traffic flow: erplight pods -> OTLP 4317/4318 -> collector -> Prometheus
+# exporter :8889 <- Prometheus scrape <- Grafana dashboards.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  namespace: monitoring
+  labels:
+    app: otel-collector
+    app.kubernetes.io/part-of: erplight
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: monitoring
+  labels:
+    app: otel-collector
+    app.kubernetes.io/part-of: erplight
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    processors:
+      batch:
+    exporters:
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        # OTLP resource attributes (service.name et al.) become metric
+        # labels, so alerts and dashboards can address ERP.Host.
+        resource_to_telemetry_conversion:
+          enabled: true
+      debug:
+        verbosity: basic
+    service:
+      pipelines:
+        metrics:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [prometheus]
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [debug]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: monitoring
+  labels:
+    app: otel-collector
+    app.kubernetes.io/part-of: erplight
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      serviceAccountName: otel-collector
+      containers:
+        - name: collector
+          # contrib distribution required (prometheus exporter); tag pinned.
+          image: otel/opentelemetry-collector-contrib:0.116.0
+          args: ["--config=/conf/config.yaml"]
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+            - name: prometheus
+              containerPort: 8889
+          readinessProbe:
+            tcpSocket:
+              port: 4317
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 4317
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: monitoring
+  labels:
+    app: otel-collector
+    app.kubernetes.io/part-of: erplight
+spec:
+  selector:
+    app: otel-collector
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+    - name: prometheus
+      port: 8889
+      targetPort: 8889

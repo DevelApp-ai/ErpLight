@@ -33,9 +33,12 @@ manual baseline.
 - Logs: `kubectl -n erplight logs deploy/erplight-erplight -f`. Every response
   carries `X-Correlation-ID`; grep logs by correlation id to trace one request
   end to end (job executions add the `pjr.job.*` trace tags).
-- Metrics/traces: the host registers OpenTelemetry exporters (Prometheus,
-  Jaeger/Zipkin, OTLP, console); the M13 collector and Grafana dashboards land
-  with #25.
+- Metrics/traces: the host initializes OpenTelemetry from the `Telemetry`
+  config section (OTLP + in-pod Prometheus `/metrics` on :9464 + console in
+  dev; PR #86) and pushes to the M13 collector
+  (`otel-collector.monitoring:4318`, stack in `deploy/kustomize/base/monitoring/`).
+  Prometheus evaluates `erplight-alerts.yml`; Grafana serves the provisioned
+  ErpLight overview dashboard. Port-forward: `kubectl -n monitoring port-forward svc/grafana 3000:3000`, `svc/prometheus 9090:9090`.
 - Secrets: rotate in OpenBao (`bao kv put secret/erplight/...`). The host reads
   the DSN secret only at startup, so a DSN rotation needs a pod restart. Never
   put secrets in Helm values or git.

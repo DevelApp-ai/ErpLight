@@ -5,7 +5,8 @@ Two-layer packaging (CSA pattern, TDS §4.11):
 | Layer | Location | Contents |
 | --- | --- | --- |
 | Application tier | `helm/erplight/` | Helm chart: ERP.Host Deployment + Service, probes, RBAC, workload NetworkPolicy, plugins PVC, optional ESO ExternalSecret |
-| Infra tier | `kustomize/` | Namespace, namespace-wide default-deny, OpenBao, ESO SecretStore, Zitadel; PostgreSQL per overlay (k3s StatefulSet vs Talos CNPG) |
+| Infra tier | `kustomize/` | Namespace, namespace-wide default-deny, OpenBao, ESO SecretStore, Zitadel, monitoring stack; PostgreSQL per overlay (k3s StatefulSet vs Talos CNPG) |
+| Monitoring (M13, #25) | `kustomize/base/monitoring/` | Namespace `monitoring`: OTel collector (OTLP 4317/4318 -> Prometheus exporter :8889), Prometheus (alert rules), Grafana (provisioned dashboard) |
 
 CI gates both layers statically on every push/PR: `helm lint`, `helm
 template` (default values), and `kubectl kustomize` on both overlays.
@@ -35,7 +36,19 @@ resumes), then on the three Talos production clusters (org decision #9).
   enforcement.
 - **In-cluster infra**: OpenBao (upstream image), Zitadel v4 (unmodified
   upstream image, org decision #70), External Secrets Operator, PostgreSQL
-  (CNPG in production). Harbormaster lands with M14 (#26).
+  (CNPG in production), and the monitoring stack in `kustomize/base/monitoring/`
+  (namespace `monitoring`: otel-collector-contrib 0.116.0, Prometheus v2.53.1,
+  Grafana 11.1.0, tags pinned). Harbormaster lands with M14 (#26).
+- **Telemetry (M13, #25)**: the host initializes OpenTelemetry from the
+  `Telemetry` config section (PR #86); the chart sets `Telemetry__*` env in
+  values-staging/values-prod and points OTLP at
+  `http://otel-collector.monitoring.svc.cluster.local:4318`. The collector
+  converts OTLP metrics to a Prometheus scrape endpoint (:8889); Prometheus
+  evaluates `kustomize/base/monitoring/rules/erplight-alerts.yml`; Grafana
+  provisions `kustomize/base/monitoring/dashboards/erplight-overview.json`.
+  Workload NetworkPolicy allows egress to the `monitoring` namespace when
+  telemetry is enabled; the monitoring namespace is default-deny with explicit
+  allows only. Verify: `kubectl -n monitoring port-forward svc/grafana 3000:3000`.
 
 ## Rig flow (k3s)
 
