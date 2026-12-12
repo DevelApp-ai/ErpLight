@@ -64,8 +64,7 @@ jobs:
         import glob, xml.etree.ElementTree as ET
         ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}
         def esc(s):
-            return (s or '').replace('%', '%25').replace('', '').replace('
-', '%0A')
+            return (s or '').replace('%', '%25').replace(chr(13), '').replace(chr(10), '%0A')
         for trx in glob.glob('**/test-results.trx', recursive=True):
             tree = ET.parse(trx)
             for r in tree.getroot().findall('.//t:UnitTestResult', ns):
