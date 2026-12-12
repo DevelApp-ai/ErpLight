@@ -9,8 +9,9 @@ namespace ERP.Host.Data;
 /// party.relationship and party.contact_mechanism tables, the
 /// ownership.owner and ownership.derivation registries, the registered
 /// status.transition tables, and the legal.contract and legal.obligation
-/// registers. Rule engines live in the ERP.ModelingPrimitives package;
-/// the services delegate to them. EF InMemory tests ignore the
+/// registers. The rules.decision_table registry (milestone M17) stores
+/// the versioned tier T2 decision tables. Rule engines live in the
+/// ERP.ModelingPrimitives package; the services delegate to them. EF InMemory tests ignore the
 /// PostgreSQL-specific column types and index methods (ltree, jsonb,
 /// GiST), the same way the schema registry context keeps its jsonb
 /// annotations InMemory-safe.
@@ -49,6 +50,9 @@ public class ModelingDbContext : DbContext
 
     /// <summary>The legal.obligation rows.</summary>
     public DbSet<LegalObligation> Obligations => Set<LegalObligation>();
+
+    /// <summary>The rules.decision_table rows.</summary>
+    public DbSet<DecisionTableRow> DecisionTables => Set<DecisionTableRow>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -146,6 +150,18 @@ public class ModelingDbContext : DbContext
             entity.Property(o => o.Status).HasMaxLength(32).IsRequired();
             entity.HasIndex(o => new { o.ContractRef, o.Status });
             entity.HasIndex(o => new { o.Status, o.DueOn });
+        });
+
+        modelBuilder.Entity<DecisionTableRow>(entity =>
+        {
+            entity.ToTable("decision_table", "rules");
+            entity.Property(t => t.Code).HasMaxLength(200).IsRequired();
+            entity.Property(t => t.DefinitionJson).HasColumnType("jsonb").IsRequired();
+            // One row per (code, version, tenant) slot: re-registering the
+            // same slot replaces the definition in place. The tenant-aware
+            // effective-table read scans per (code, tenant).
+            entity.HasIndex(t => new { t.Code, t.Version, t.TenantId }).IsUnique();
+            entity.HasIndex(t => new { t.Code, t.TenantId });
         });
     }
 }
