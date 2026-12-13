@@ -37,7 +37,12 @@ public sealed class WaitOutboxEventActivity : Activity
             BookmarkName = ActivityTypeNameHelper.GenerateTypeName<WaitOutboxEventActivity>(),
             Stimulus = DecisionTableWorkflowTriggerHandler.StimulusPayload(eventName, tenantId),
             Callback = OnResumeAsync,
-            AutoBurn = true
+            AutoBurn = true,
+
+            // Broadcast-style bookmark: the activity instance id must stay
+            // out of the stimulus hash, because the outbox handler resumes
+            // by event name plus tenant payload from outside the activity.
+            IncludeActivityInstanceId = false
         });
 
         // Returning without completing leaves the activity blocked on the
