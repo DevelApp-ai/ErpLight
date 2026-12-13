@@ -51,7 +51,7 @@ public class WorkflowSpikeTests
 
             // Import the catalog backed provider into the definition store;
             // hosted applications run this as an Elsa startup task.
-            Services.PopulateRegistriesAsync().GetAwaiter().GetResult();
+            Services.GetRequiredService<IRegistriesPopulator>().PopulateAsync().GetAwaiter().GetResult();
         }
 
         public DecisionTableWorkflowTriggerHandler Handler =>
