@@ -1,3 +1,5 @@
+using Elsa.Extensions;
+using Elsa.Workflows.Management.Materializers;
 using ERP.Host.Components;
 using ERP.Host.Data;
 using ERP.Host.Models.Auth;
@@ -12,6 +14,7 @@ using ERP.Host.Services.Persistence;
 using ERP.Host.Services.Postmaster;
 using ERP.Host.Services.Resilience;
 using ERP.Host.Services.SchemaRegistry;
+using ERP.Host.Services.Workflows;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
@@ -207,6 +210,39 @@ builder.Services.AddScoped<IContractService, ContractService>();
 // the tenant overlay and evaluated through the primitives evaluator with
 // the why-panel trace.
 builder.Services.AddScoped<IDecisionTableService, DecisionTableService>();
+
+// Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
+// process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
+// host registers Elsa with EF Core PostgreSQL persistence for the
+// management and runtime contexts (migrations applied at startup), the
+// tenant workflow catalog provider with its materializer, and the outbox
+// handler that resumes or starts the decision table review workflows. Off
+// by default for the spike, so CI and test hosts keep the pre-M17 shape
+// and never touch the Elsa database schemas. Findings and rollout items:
+// docs/M17-Elsa-Spike-Report.md.
+if (builder.Configuration.GetValue("Workflows:Enabled", false))
+{
+    builder.Services.AddElsa(elsa =>
+    {
+        elsa.UseWorkflowManagement(management => management.UseEntityFrameworkCore(ef =>
+        {
+            ef.UsePostgreSql(connectionString);
+            ef.RunMigrations = true;
+        }));
+        elsa.UseWorkflowRuntime(runtime => runtime.UseEntityFrameworkCore(ef =>
+        {
+            ef.UsePostgreSql(connectionString);
+            ef.RunMigrations = true;
+        }));
+        elsa.AddActivity<RecordEvidenceActivity>();
+        elsa.AddActivity<WaitOutboxEventActivity>();
+    });
+    builder.Services.AddWorkflowsProvider<TenantWorkflowProvider>();
+    builder.Services.AddScoped<IWorkflowMaterializer, CatalogWorkflowMaterializer>();
+    builder.Services.AddSingleton<WorkflowEvidenceCollector>();
+    builder.Services.AddSingleton<ITenantWorkflowCatalog, InMemoryWorkflowCatalog>();
+    builder.Services.AddScoped<IIntegrationEventHandler<DecisionTableUpdatedEvent>, DecisionTableWorkflowTriggerHandler>();
+}
 
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
 // PJR-aligned job ledger and dispatcher live in SharedKernel; Quartz.NET
