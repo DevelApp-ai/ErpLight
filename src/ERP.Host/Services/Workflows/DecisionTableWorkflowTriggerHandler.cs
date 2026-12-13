@@ -2,6 +2,7 @@ using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Messages;
 using Elsa.Workflows.Runtime.Stimuli;
+using ERP.Host.Services.Modeling;
 using ERP.SharedKernel.Events;
 using Microsoft.Extensions.Logging;
 
