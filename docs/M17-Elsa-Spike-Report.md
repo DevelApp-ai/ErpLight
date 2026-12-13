@@ -32,8 +32,10 @@ not needed for M17 and stays available if a later milestone hits a wall.
 - Host wiring behind the `Workflows:Enabled` convention (default off):
   Elsa on its in-memory stores with the provider, materializer, and the
   outbox handler. CI and test hosts keep the pre-M17 shape.
-- `WorkflowSpikeTests`: six tests running Elsa with in-memory persistence,
-  driven only through the real outbox handler.
+- `WorkflowSpikeTests`: seven tests running Elsa with in-memory persistence,
+  driven only through the real outbox handler, including one that pins the
+  registry import itself (catalog rows land in the definition store with
+  the latest flag set).
 
 ## Fitness bar from #63
 
@@ -58,10 +60,14 @@ not needed for M17 and stays available if a later milestone hits a wall.
   the same definition id and version and does not demote a newer version.
   The versioning test pins this behavior for catalog rows.
 - The populator filters provider results to the current tenant or the
-  tenant-agnostic tenant `"*"`. Tenant-agnostic catalog rows are set with
-  the `"*"` tenant, so they always import; tenant-specific rows import
-  under their tenant. A bridge from ErpLight's tenant resolution to Elsa's
-  tenant accessor is a rollout item.
+  tenant-agnostic tenant `"*"`; without an Elsa tenant bridge it skips
+  tenant-specific rows entirely. The spike therefore imports every
+  catalog row as tenant-agnostic and keeps tenant routing in the catalog:
+  the handler maps the event's tenant to its row (shared base as
+  fallback), and the blocking bookmark carries the tenant payload, so
+  tenant reviews stay isolated per instance. Bridging ErpLight's tenant
+  resolution to Elsa's tenant accessor, so tenant-scoped Elsa definitions
+  become possible, is a rollout item.
 - Trigger indexing (custom trigger activities plus the trigger indexer)
   was evaluated for auto-start. Not shipped: the outbox handler plus the
   runtime client covers start and resume with less coupling and no
@@ -123,8 +129,9 @@ journal with definition and version record pinned.
   replacing the in-memory implementation.
 3. Flip `Workflows:Enabled` to the environment convention used by
   Jobs:Enabled and Outbox:AutoDispatch once the spike hardens.
-4. Bridge ErpLight tenant resolution to Elsa's tenant accessor so
-  tenant-scoped definitions resolve per request.
+4. Bridge ErpLight tenant resolution to Elsa's tenant accessor and move
+  tenant rows to tenant-scoped Elsa definitions, so definitions resolve
+  per request instead of through the catalog mapping.
 5. Persist the evidence pack (or derive the pack views from the journal).
 6. Elsa API surface and Studio integration review, including a custom
   materializer context if Studio re-import matters.

@@ -1,9 +1,10 @@
 using Elsa.Common.Models;
 using Elsa.Extensions;
 using Elsa.Workflows.Management;
+using Elsa.Workflows.Management.Contracts;
 using Elsa.Workflows.Management.Entities;
+using Elsa.Workflows.Management.Filters;
 using Elsa.Workflows.Runtime;
-using Elsa.Workflows.Runtime.Filters;
 using ERP.Host.Services.Modeling;
 using ERP.Host.Services.Workflows;
 using ERP.SharedKernel.Events;
@@ -18,7 +19,8 @@ namespace ERP.Host.Tests.Services;
 /// review workflow on Elsa 3.11, driven through the real
 /// DecisionTableUpdatedEvent outbox handler. Each test builds a non hosted
 /// Elsa service provider with in-memory persistence, seeds the tenant
-/// workflow catalog, and asserts on the evidence pack plus the Elsa
+/// workflow catalog, imports it into the definition store through the
+/// registries populator, and asserts on the evidence pack plus the Elsa
 /// execution journal.
 /// </summary>
 public class WorkflowSpikeTests
@@ -31,7 +33,7 @@ public class WorkflowSpikeTests
         public InMemoryWorkflowCatalog Catalog { get; } = new();
         public IServiceProvider Services { get; }
 
-        public Harness()
+        public Harness(Action<InMemoryWorkflowCatalog>? seed = null)
         {
             var services = new ServiceCollection();
             services.AddLogging();
@@ -47,6 +49,12 @@ public class WorkflowSpikeTests
             services.AddSingleton(Collector);
             services.AddSingleton<ITenantWorkflowCatalog>(Catalog);
             services.AddScoped<IIntegrationEventHandler<DecisionTableUpdatedEvent>, DecisionTableWorkflowTriggerHandler>();
+
+            // Seed before population: the populator imports whatever the
+            // catalog holds when it runs, so rows added after population
+            // would never reach the definition store.
+            seed?.Invoke(Catalog);
+
             Services = services.BuildServiceProvider();
 
             // Import the catalog backed provider into the definition store;
@@ -73,16 +81,18 @@ public class WorkflowSpikeTests
         }
 
         /// <summary>Seeds the shared base review workflow with two versions.</summary>
-        public void SeedBaseCatalog()
+        public static void SeedBaseCatalog(InMemoryWorkflowCatalog catalog)
         {
-            Catalog.Add(new CatalogWorkflow(
+            ArgumentNullException.ThrowIfNull(catalog);
+
+            catalog.Add(new CatalogWorkflow(
                 "decision-table-review",
                 "dtr-v1",
                 1,
                 "Decision table review",
                 null,
                 "base review v1"));
-            Catalog.Add(new CatalogWorkflow(
+            catalog.Add(new CatalogWorkflow(
                 "decision-table-review",
                 "dtr-v2",
                 2,
@@ -92,9 +102,11 @@ public class WorkflowSpikeTests
         }
 
         /// <summary>Seeds a tenant A specific review workflow definition.</summary>
-        public void SeedTenantCatalog()
+        public static void SeedTenantCatalog(InMemoryWorkflowCatalog catalog)
         {
-            Catalog.Add(new CatalogWorkflow(
+            ArgumentNullException.ThrowIfNull(catalog);
+
+            catalog.Add(new CatalogWorkflow(
                 "decision-table-review-tenant-a",
                 "dtr-a-v1",
                 1,
@@ -105,11 +117,39 @@ public class WorkflowSpikeTests
     }
 
     [Fact]
+    public async Task RegistryImport_StoresCatalogRowsWithLatestFlags()
+    {
+        // Arrange: base rows plus a tenant A row, seeded before population.
+        var harness = new Harness(catalog =>
+        {
+            SeedBaseCatalog(catalog);
+            SeedTenantCatalog(catalog);
+        });
+
+        // Act: read the definition store the populator filled from the
+        // catalog backed provider.
+        var store = harness.Services.GetRequiredService<IWorkflowDefinitionStore>();
+        var definitions = (await store.FindManyAsync(new WorkflowDefinitionFilter
+        {
+            VersionOptions = VersionOptions.All
+        })).ToList();
+
+        // Assert: every catalog row became a stored definition version, and
+        // the highest base row carries the latest flag the handler resolves.
+        Assert.NotEmpty(definitions);
+        Assert.Contains(definitions, definition =>
+            definition.DefinitionId == "decision-table-review" && definition.Version == 1);
+        Assert.Contains(definitions, definition =>
+            definition.DefinitionId == "decision-table-review" && definition.Version == 2 && definition.IsLatest);
+        Assert.Contains(definitions, definition =>
+            definition.DefinitionId == "decision-table-review-tenant-a" && definition.Version == 1);
+    }
+
+    [Fact]
     public async Task Event_StartsReviewWorkflowAndRecordsEvidence()
     {
         // Arrange
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
+        var harness = new Harness(SeedBaseCatalog);
 
         // Act
         await harness.FireAsync(null, code: "setup-matrix", version: 2);
@@ -128,9 +168,11 @@ public class WorkflowSpikeTests
     public async Task Event_TenantEventUsesTenantCatalogRow()
     {
         // Arrange: a tenant A specific catalog row next to the shared base.
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
-        harness.SeedTenantCatalog();
+        var harness = new Harness(catalog =>
+        {
+            SeedBaseCatalog(catalog);
+            SeedTenantCatalog(catalog);
+        });
 
         // Act
         await harness.FireAsync(TenantA, code: "setup-matrix");
@@ -147,8 +189,7 @@ public class WorkflowSpikeTests
     public async Task SecondEvent_ResumesInFlightReviewSameInstance()
     {
         // Arrange
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
+        var harness = new Harness(SeedBaseCatalog);
         await harness.FireAsync(null, code: "setup-matrix");
 
         // Act: a second registration while the first review is blocked.
@@ -167,8 +208,7 @@ public class WorkflowSpikeTests
     public async Task ExecutionJournal_CapturesOrderedEvidenceAcrossTheFlow()
     {
         // Arrange
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
+        var harness = new Harness(SeedBaseCatalog);
         await harness.FireAsync(null, code: "setup-matrix");
         await harness.FireAsync(null, code: "scrap-allowance");
 
@@ -201,8 +241,7 @@ public class WorkflowSpikeTests
     public async Task CatalogVersioning_LatestVersionWins()
     {
         // Arrange: two versions of the same definition in the catalog.
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
+        var harness = new Harness(SeedBaseCatalog);
 
         // Act
         await harness.FireAsync(null, code: "setup-matrix");
@@ -226,8 +265,7 @@ public class WorkflowSpikeTests
     {
         // Arrange: the materializer rebuilds from the catalog, which is
         // what a replica cold start or definition reload goes through.
-        var harness = new Harness();
-        harness.SeedBaseCatalog();
+        var harness = new Harness(SeedBaseCatalog);
         var materializers = harness.Services.GetRequiredService<IEnumerable<IWorkflowMaterializer>>();
         var materializer = Assert.Single(materializers, candidate =>
             candidate.Name == CatalogWorkflowMaterializer.MaterializerName);

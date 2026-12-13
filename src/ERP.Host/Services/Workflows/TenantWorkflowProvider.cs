@@ -54,7 +54,14 @@ public static class CatalogWorkflowBuilder
         };
 
         var workflow = await builder.BuildWorkflowAsync(cancellationToken);
-        workflow.Identity = workflow.Identity with { TenantId = row.TenantId?.ToString() ?? "*" };
+
+        // Definitions import as tenant-agnostic ("*"): the populator only
+        // imports rows matching the current tenant or the agnostic tenant,
+        // and the spike ships no Elsa tenant bridge yet. Tenant routing
+        // lives in the catalog, where the handler maps the event's tenant
+        // to its row, so every catalog row stays importable while the
+        // per-tenant story remains a registry concern.
+        workflow.Identity = workflow.Identity with { TenantId = "*" };
         return workflow;
     }
 }

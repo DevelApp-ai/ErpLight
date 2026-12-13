@@ -1,3 +1,4 @@
+using Elsa.Common.Models;
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Messages;
@@ -87,7 +88,7 @@ public sealed class DecisionTableWorkflowTriggerHandler : IIntegrationEventHandl
         var client = await _workflowRuntime.CreateClientAsync();
         var result = await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
         {
-            WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionId(row.DefinitionId),
+            WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionId(row.DefinitionId, VersionOptions.Latest),
             Input = input,
             CorrelationId = $"decision-table-review:{integrationEvent.Code}:{integrationEvent.TenantId?.ToString() ?? "shared"}"
         });
