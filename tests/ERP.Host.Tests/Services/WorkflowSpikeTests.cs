@@ -1,5 +1,6 @@
 using Elsa.Common.Models;
 using Elsa.Extensions;
+using Elsa.Workflows.Helpers;
 using Elsa.Workflows.Management;
 using Elsa.Workflows.Management.Contracts;
 using Elsa.Workflows.Management.Entities;
@@ -292,5 +293,32 @@ public class WorkflowSpikeTests
                 DefinitionId = "decision-table-review",
                 Version = 3
             }).AsTask());
+    }
+
+    [Fact]
+    public async Task Diagnostics_ResumeFindsTheOutboxBookmark()
+    {
+        // Arrange: TEMP CI diagnostics for the resume path; remove once
+        // the resume tests are green.
+        var harness = new Harness(Harness.SeedBaseCatalog);
+        await harness.FireAsync(null, code: "setup-matrix");
+
+        // Act: compare the stored bookmarks with the filter the typed
+        // resumer builds for the same stimulus.
+        var bookmarkStore = harness.Services.GetRequiredService<IBookmarkStore>();
+        var bookmarks = (await bookmarkStore.FindManyAsync(new BookmarkFilter())).ToList();
+        var stimulusHasher = harness.Services.GetRequiredService<IStimulusHasher>();
+        var activityTypeName = ActivityTypeNameHelper.GenerateTypeName<WaitOutboxEventActivity>();
+        var expectedHash = stimulusHasher.Hash(
+            activityTypeName,
+            DecisionTableWorkflowTriggerHandler.StimulusPayload(DecisionTableWorkflowTriggerHandler.OutboxEventName, string.Empty));
+
+        // Assert: the stored bookmark matches the typed resume filter, and
+        // the message shows both sides when it does not.
+        var summary = "name=" + activityTypeName + " hash=" + expectedHash
+            + " stored=[" + string.Join(" ; ", bookmarks.Select(bookmark => bookmark.Name + "#" + bookmark.Hash).Take(3)) + "]";
+        Assert.True(
+            bookmarks.Any(bookmark => bookmark.Name == activityTypeName && bookmark.Hash == expectedHash),
+            summary);
     }
 }
