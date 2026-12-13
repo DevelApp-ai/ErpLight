@@ -48,46 +48,13 @@ jobs:
         dotnet-version: ${{ env.DOTNET_VERSION }}
         
     - name: Restore dependencies
-      shell: bash
-      run: |
-        set +e
-        dotnet restore ErpLight.sln > restore-diag.log 2>&1
-        code=$?
-        cat restore-diag.log
-        exit $code
-
-    - name: Restore diagnostics
-      if: failure()
-      shell: bash
-      run: |
-        python3 - <<'PY'
-        import re
-        lines = open('restore-diag.log', encoding='utf-8', errors='replace').read().splitlines()
-        errors = [l for l in lines if re.search(r'error|NU[0-9]{4}|Unable to|conflict', l, re.I)]
-        tail = errors[-30:] if errors else lines[-30:]
-        for l in tail:
-            m = l.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-            print('::error::' + m[:700])
-        PY
-
+      run: dotnet restore ErpLight.sln
       
     - name: Build solution
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      shell: bash
-      run: |
-        set +e
-        dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" > test-diag.log 2>&1
-        code=$?
-        cat test-diag.log
-        exit $code
-
-    - name: Test diagnostics
-      if: failure()
-      shell: bash
-      run: |
-        python3 .github/diag-tail.py test-diag.log
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
