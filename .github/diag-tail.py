@@ -16,17 +16,17 @@ if not os.path.exists(path):
 with open(path, encoding='utf-8', errors='replace') as handle:
     lines = handle.read().splitlines()
 
-failed_starts = [i for i, line in enumerate(lines) if re.match(r'^Failed [A-Za-z0-9_.]+\[', line)]
+failed_starts = [i for i, line in enumerate(lines) if re.match(r'^\s*Failed [A-Za-z0-9_.]+\s*\[', line)]
 blocks = []
 for start in failed_starts[:20]:
-    block = lines[start:start + 12]
+    block = lines[start:start + 15]
     blocks.append('\n'.join(block))
 
-summary = [line for line in lines if re.match(r'^Test Run (Failed|Successful|Aborted)', line)]
-tail = lines[-25:]
+summary = [line for line in lines if re.match(r'^\s*Test Run (Failed|Successful|Aborted)', line)]
+counts = [line for line in lines if re.match(r'^\s*(Passed|Failed|Skipped|Total tests|Passed:)', line)]
 
 emitted = 0
-for text in blocks + summary + ['--- raw tail ---'] + tail:
+for text in blocks + counts[:6] + summary + ['--- raw tail ---'] + lines[-25:]:
     if not text.strip() and text != '--- raw tail ---':
         continue
     message = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
