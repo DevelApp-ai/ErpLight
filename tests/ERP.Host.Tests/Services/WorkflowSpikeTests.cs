@@ -5,6 +5,7 @@ using Elsa.Workflows.Management.Contracts;
 using Elsa.Workflows.Management.Entities;
 using Elsa.Workflows.Management.Filters;
 using Elsa.Workflows.Runtime;
+using Elsa.Workflows.Runtime.Filters;
 using ERP.Host.Services.Modeling;
 using ERP.Host.Services.Workflows;
 using ERP.SharedKernel.Events;
@@ -122,8 +123,8 @@ public class WorkflowSpikeTests
         // Arrange: base rows plus a tenant A row, seeded before population.
         var harness = new Harness(catalog =>
         {
-            SeedBaseCatalog(catalog);
-            SeedTenantCatalog(catalog);
+            Harness.SeedBaseCatalog(catalog);
+            Harness.SeedTenantCatalog(catalog);
         });
 
         // Act: read the definition store the populator filled from the
@@ -149,7 +150,7 @@ public class WorkflowSpikeTests
     public async Task Event_StartsReviewWorkflowAndRecordsEvidence()
     {
         // Arrange
-        var harness = new Harness(SeedBaseCatalog);
+        var harness = new Harness(Harness.SeedBaseCatalog);
 
         // Act
         await harness.FireAsync(null, code: "setup-matrix", version: 2);
@@ -170,8 +171,8 @@ public class WorkflowSpikeTests
         // Arrange: a tenant A specific catalog row next to the shared base.
         var harness = new Harness(catalog =>
         {
-            SeedBaseCatalog(catalog);
-            SeedTenantCatalog(catalog);
+            Harness.SeedBaseCatalog(catalog);
+            Harness.SeedTenantCatalog(catalog);
         });
 
         // Act
@@ -189,7 +190,7 @@ public class WorkflowSpikeTests
     public async Task SecondEvent_ResumesInFlightReviewSameInstance()
     {
         // Arrange
-        var harness = new Harness(SeedBaseCatalog);
+        var harness = new Harness(Harness.SeedBaseCatalog);
         await harness.FireAsync(null, code: "setup-matrix");
 
         // Act: a second registration while the first review is blocked.
@@ -208,7 +209,7 @@ public class WorkflowSpikeTests
     public async Task ExecutionJournal_CapturesOrderedEvidenceAcrossTheFlow()
     {
         // Arrange
-        var harness = new Harness(SeedBaseCatalog);
+        var harness = new Harness(Harness.SeedBaseCatalog);
         await harness.FireAsync(null, code: "setup-matrix");
         await harness.FireAsync(null, code: "scrap-allowance");
 
@@ -241,7 +242,7 @@ public class WorkflowSpikeTests
     public async Task CatalogVersioning_LatestVersionWins()
     {
         // Arrange: two versions of the same definition in the catalog.
-        var harness = new Harness(SeedBaseCatalog);
+        var harness = new Harness(Harness.SeedBaseCatalog);
 
         // Act
         await harness.FireAsync(null, code: "setup-matrix");
@@ -265,7 +266,7 @@ public class WorkflowSpikeTests
     {
         // Arrange: the materializer rebuilds from the catalog, which is
         // what a replica cold start or definition reload goes through.
-        var harness = new Harness(SeedBaseCatalog);
+        var harness = new Harness(Harness.SeedBaseCatalog);
         var materializers = harness.Services.GetRequiredService<IEnumerable<IWorkflowMaterializer>>();
         var materializer = Assert.Single(materializers, candidate =>
             candidate.Name == CatalogWorkflowMaterializer.MaterializerName);
