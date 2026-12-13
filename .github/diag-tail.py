@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""TEMP CI diagnostics (M17 part 3): emit test-run failure blocks from the
+captured console log as workflow annotations, because a crashed or failing
+vstest run produces TRX files with zero results and hides the real
+failures. Reverted before merge.
+"""
+import re
+import sys
+
+path = sys.argv[1] if len(sys.argv) > 1 else 'test-diag.log'
+with open(path, encoding='utf-8', errors='replace') as handle:
+    lines = handle.read().splitlines()
+
+failed_starts = [i for i, line in enumerate(lines) if re.match(r'^Failed [A-Za-z0-9_.]+\[', line)]
+blocks = []
+for start in failed_starts[:20]:
+    block = lines[start:start + 12]
+    blocks.append('\n'.join(block))
+
+summary = [line for line in lines if re.match(r'^Test Run (Failed|Successful|Aborted)', line)]
+tail = lines[-25:]
+
+emitted = 0
+for text in blocks + summary + ['--- raw tail ---'] + tail:
+    if not text.strip() and text != '--- raw tail ---':
+        continue
+    message = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+    print('::error::' + message[:700])
+    emitted += 1
+    if emitted >= 45:
+        break

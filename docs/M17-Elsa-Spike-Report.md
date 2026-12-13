@@ -30,10 +30,8 @@ not needed for M17 and stays available if a later milestone hits a wall.
   from the tenant's catalog row (shared base as fallback).
 - `WorkflowEvidenceCollector`: the in-process evidence pack.
 - Host wiring behind the `Workflows:Enabled` convention (default off):
-  EF Core PostgreSQL persistence for the Elsa management and runtime
-  contexts with migrations at startup, provider, materializer, handler.
-  CI and test hosts keep the pre-M17 shape and never touch the Elsa
-  schemas.
+  Elsa on its in-memory stores with the provider, materializer, and the
+  outbox handler. CI and test hosts keep the pre-M17 shape.
 - `WorkflowSpikeTests`: six tests running Elsa with in-memory persistence,
   driven only through the real outbox handler.
 
@@ -72,10 +70,37 @@ not needed for M17 and stays available if a later milestone hits a wall.
 - No Elsa API endpoints are registered in the spike; the workflow surface
   is programmatic only. Studio integration and a reviewed API surface are
   rollout items.
-- EF Core PostgreSQL persistence is code-verified only: CI has no
-  PostgreSQL service, so the spike runs on Elsa's in-memory stores. First
-  run against a real database (migrations at startup, both contexts) is a
-  Z-13 rig item.
+- Durable persistence is blocked on the solution's EF Core 9 upgrade:
+  every Elsa.Persistence.EFCore.PostgreSql release (from 3.6.0 through
+  3.11.1) requires Npgsql.EntityFrameworkCore.PostgreSQL 9.0.4 for
+  net8.0, while the solution pins the EF Core 8 stack, and Elsa 3.11's
+  own chain requires Microsoft.AspNetCore.Authentication.JwtBearer
+  8.0.22 (a patch bump, applied with the spike). The spike therefore
+  runs on Elsa's in-memory stores; the EF Core PostgreSQL wiring for the
+  rollout is:
+
+  ```
+  builder.Services.AddElsa(elsa =>
+  {
+      elsa.UseWorkflowManagement(management => management.UseEntityFrameworkCore(ef =>
+      {
+          ef.UsePostgreSql(connectionString);
+          ef.RunMigrations = true;
+      }));
+      elsa.UseWorkflowRuntime(runtime => runtime.UseEntityFrameworkCore(ef =>
+      {
+          ef.UsePostgreSql(connectionString);
+          ef.RunMigrations = true;
+      }));
+      elsa.AddActivity<RecordEvidenceActivity>();
+      elsa.AddActivity<WaitOutboxEventActivity>();
+  });
+  ```
+
+  with the Elsa.Persistence.EFCore.PostgreSql 3.11.1 package reference
+  restored once the EF Core 9 upgrade lands. CI has no PostgreSQL service
+  either way, so the first live-database validation (migrations at
+  startup, both contexts) stays a Z-13 rig item.
 
 ## Evidence pack
 
@@ -90,14 +115,16 @@ journal with definition and version record pinned.
 
 ## Rollout items
 
-1. Database-backed tenant workflow catalog (table plus migrations),
+1. Durable persistence: the EF Core 9 upgrade, then the
+  Elsa.Persistence.EFCore.PostgreSql reference and the wiring snippet
+  above, then the first Z-13 rig run (migrations for both Elsa contexts,
+  execution under load, restart and cold-start resume checks).
+2. Database-backed tenant workflow catalog (table plus migrations),
   replacing the in-memory implementation.
-2. Flip `Workflows:Enabled` to the environment convention used by
+3. Flip `Workflows:Enabled` to the environment convention used by
   Jobs:Enabled and Outbox:AutoDispatch once the spike hardens.
-3. Bridge ErpLight tenant resolution to Elsa's tenant accessor so
+4. Bridge ErpLight tenant resolution to Elsa's tenant accessor so
   tenant-scoped definitions resolve per request.
-4. Persist the evidence pack (or derive the pack views from the journal).
-5. Elsa API surface and Studio integration review, including a custom
+5. Persist the evidence pack (or derive the pack views from the journal).
+6. Elsa API surface and Studio integration review, including a custom
   materializer context if Studio re-import matters.
-6. First EF Core PostgreSQL run on the Z-13 rig: migrations for both Elsa
-  contexts, execution under load, restart and cold-start resume checks.

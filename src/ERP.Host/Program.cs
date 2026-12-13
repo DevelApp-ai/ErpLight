@@ -213,27 +213,20 @@ builder.Services.AddScoped<IDecisionTableService, DecisionTableService>();
 
 // Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
 // process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
-// host registers Elsa with EF Core PostgreSQL persistence for the
-// management and runtime contexts (migrations applied at startup), the
-// tenant workflow catalog provider with its materializer, and the outbox
-// handler that resumes or starts the decision table review workflows. Off
-// by default for the spike, so CI and test hosts keep the pre-M17 shape
-// and never touch the Elsa database schemas. Findings and rollout items:
-// docs/M17-Elsa-Spike-Report.md.
+// host registers Elsa on its in-memory stores with the tenant workflow
+// catalog provider, its materializer, and the outbox handler that resumes
+// or starts the decision table review workflows. Durable EF Core
+// PostgreSQL persistence is a rollout item: Elsa.Persistence.EFCore.
+// PostgreSql 3.11.1 requires Npgsql.EntityFrameworkCore.PostgreSQL
+// 9.0.4, so it lands with the solution's EF Core 9 upgrade (snippet in
+// docs/M17-Elsa-Spike-Report.md). Off by default for the spike, so CI and
+// test hosts keep the pre-M17 shape.
 if (builder.Configuration.GetValue("Workflows:Enabled", false))
 {
     builder.Services.AddElsa(elsa =>
     {
-        elsa.UseWorkflowManagement(management => management.UseEntityFrameworkCore(ef =>
-        {
-            ef.UsePostgreSql(connectionString);
-            ef.RunMigrations = true;
-        }));
-        elsa.UseWorkflowRuntime(runtime => runtime.UseEntityFrameworkCore(ef =>
-        {
-            ef.UsePostgreSql(connectionString);
-            ef.RunMigrations = true;
-        }));
+        elsa.UseWorkflowManagement();
+        elsa.UseWorkflowRuntime();
         elsa.AddActivity<RecordEvidenceActivity>();
         elsa.AddActivity<WaitOutboxEventActivity>();
     });
