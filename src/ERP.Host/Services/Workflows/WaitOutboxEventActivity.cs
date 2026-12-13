@@ -1,5 +1,6 @@
 using Elsa.Workflows;
 using Elsa.Workflows.Attributes;
+using Elsa.Workflows.Helpers;
 using Elsa.Workflows.Models;
 
 namespace ERP.Host.Services.Workflows;
@@ -8,9 +9,9 @@ namespace ERP.Host.Services.Workflows;
 /// Spike blocking activity (TDS v3.0 section 6.7, milestone M17): blocks
 /// until the decision table updated outbox event resumes the instance for
 /// one tenant. The DecisionTableWorkflowTriggerHandler resumes the bookmark
-/// by stimulus (bookmark name plus event name and tenant payload), which
-/// keeps a single review instance in flight per tenant instead of starting
-/// one per event.
+/// through the typed stimulus overload (activity type plus event name and
+/// tenant payload), which keeps a single review instance in flight per
+/// tenant instead of starting one per event.
 /// </summary>
 [Activity("ErpLight", "Blocks until the decision table updated outbox event resumes it")]
 public sealed class WaitOutboxEventActivity : Activity
@@ -31,8 +32,10 @@ public sealed class WaitOutboxEventActivity : Activity
             $"Waiting for outbox event '{eventName}' for tenant '{tenantId}'.");
         context.CreateBookmark(new CreateBookmarkArgs
         {
-            BookmarkName = DecisionTableWorkflowTriggerHandler.OutboxEventBookmarkName,
-            Payload = DecisionTableWorkflowTriggerHandler.StimulusPayload(eventName, tenantId),
+            // The bookmark name is the activity type name, which is the
+            // convention the runtime's typed resumer matches on.
+            BookmarkName = ActivityTypeNameHelper.GenerateTypeName<WaitOutboxEventActivity>(),
+            Stimulus = DecisionTableWorkflowTriggerHandler.StimulusPayload(eventName, tenantId),
             Callback = OnResumeAsync,
             AutoBurn = true
         });

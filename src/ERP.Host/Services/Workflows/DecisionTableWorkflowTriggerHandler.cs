@@ -1,7 +1,7 @@
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Messages;
-using Elsa.Workflows.Runtime.Stimuli;
+using Elsa.Workflows.Runtime.Options;
 using ERP.Host.Services.Modeling;
 using ERP.SharedKernel.Events;
 using Microsoft.Extensions.Logging;
@@ -23,9 +23,6 @@ public sealed class DecisionTableWorkflowTriggerHandler : IIntegrationEventHandl
 {
     /// <summary>Outbox event name the review workflows wait for.</summary>
     public const string OutboxEventName = "decision-table-updated";
-
-    /// <summary>Bookmark name the review workflows block on.</summary>
-    public const string OutboxEventBookmarkName = "ErpOutboxEvent";
 
     private readonly IWorkflowRuntime _workflowRuntime;
     private readonly IWorkflowResumer _workflowResumer;
@@ -57,19 +54,18 @@ public sealed class DecisionTableWorkflowTriggerHandler : IIntegrationEventHandl
         };
 
         // Resume first: an in flight review for this tenant continues
-        // instead of piling up instances.
-        var resumed = await _workflowResumer.ResumeAsync(
-            new BookmarkStimulus
-            {
-                BookmarkName = OutboxEventBookmarkName,
-                Payload = StimulusPayload(OutboxEventName, tenantId)
-            },
-            input);
-        if (resumed.Count > 0)
+        // instead of piling up instances. The typed overload matches the
+        // bookmark the WaitOutboxEventActivity created for this event name
+        // and tenant.
+        var resumed = await _workflowResumer.ResumeAsync<WaitOutboxEventActivity>(
+            StimulusPayload(OutboxEventName, tenantId),
+            new ResumeBookmarkOptions { Input = input },
+            cancellationToken);
+        if (resumed.Any())
         {
             _logger.LogInformation(
                 "Workflows spike: decision table {Code} v{Version} resumed {Count} in flight review instance(s) for tenant {TenantId}.",
-                integrationEvent.Code, integrationEvent.Version, resumed.Count, integrationEvent.TenantId);
+                integrationEvent.Code, integrationEvent.Version, resumed.Count(), integrationEvent.TenantId);
             return;
         }
 
@@ -98,13 +94,13 @@ public sealed class DecisionTableWorkflowTriggerHandler : IIntegrationEventHandl
 
         _logger.LogInformation(
             "Workflows spike: decision table {Code} v{Version} started review instance {InstanceId} for tenant {TenantId} (definition {DefinitionId}).",
-            integrationEvent.Code, integrationEvent.Version, result.WorkflowState.Id, integrationEvent.TenantId, row.DefinitionId);
+            integrationEvent.Code, integrationEvent.Version, result.WorkflowInstanceId, integrationEvent.TenantId, row.DefinitionId);
     }
 
     /// <summary>
-    /// Builds the bookmark payload for an outbox event. Shared with the
-    /// blocking activity so bookmark creation and resume compute the same
-    /// stimulus hash.
+    /// Builds the bookmark stimulus payload for an outbox event. Shared
+    /// with the blocking activity so bookmark creation and resume compute
+    /// the same stimulus hash.
     /// </summary>
     public static IDictionary<string, object> StimulusPayload(string eventName, string tenantId)
     {
