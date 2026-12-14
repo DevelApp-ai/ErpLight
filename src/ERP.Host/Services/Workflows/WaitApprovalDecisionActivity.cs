@@ -1,3 +1,4 @@
+using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Attributes;
 using Elsa.Workflows.Helpers;
@@ -20,7 +21,9 @@ public sealed class WaitApprovalDecisionActivity : Activity
     {
         // The ticket id travels with the instance input the flow started
         // the run with; the bookmark waits for exactly that ticket.
-        var ticketId = context.GetInput<string>("ticketId") ?? string.Empty;
+        var ticketId = context.TryGetWorkflowInput<string>("ticketId", out var ticketIdInput)
+            ? ticketIdInput
+            : string.Empty;
 
         context.AddExecutionLogEntry(
             "Info",
@@ -52,7 +55,9 @@ public sealed class WaitApprovalDecisionActivity : Activity
         // journal so the pack cross-checks the run.
         var store = context.GetRequiredService<ApprovalTicketStore>();
         var collector = context.GetRequiredService<WorkflowEvidenceCollector>();
-        var ticketId = context.GetInput<string>("ticketId") ?? string.Empty;
+        var ticketId = context.TryGetWorkflowInput<string>("ticketId", out var ticketIdInput)
+            ? ticketIdInput
+            : string.Empty;
 
         ApprovalTicket? ticket = null;
         if (Guid.TryParse(ticketId, out var parsed))
