@@ -54,7 +54,23 @@ jobs:
       run: dotnet build ErpLight.sln --no-restore --configuration Release
       
     - name: Run tests
-      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+      shell: bash
+      run: |
+        set +e
+        dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx" > test-diag.log 2>&1
+        code=$?
+        cat test-diag.log
+        exit $code
+
+    - name: Test diagnostics (trx report)
+      if: failure()
+      shell: bash
+      run: python3 .github/diag-trx-report.py || python .github/diag-trx-report.py
+
+    - name: Test diagnostics (log tail)
+      if: failure()
+      shell: bash
+      run: python3 .github/diag-tail.py || python .github/diag-tail.py
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'
