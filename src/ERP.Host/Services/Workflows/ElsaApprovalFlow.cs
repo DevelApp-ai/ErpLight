@@ -99,14 +99,16 @@ public sealed class ElsaApprovalFlow : IApprovalFlow
         var ticket = _store.SetDecision(ticketId, decision, decidedBy);
 
         // The decision lands in the store first so the resumed activity
-        // records what actually happened; the resume carries the decision
-        // as input for the journal.
+        // records what actually happened; the resume input replaces the
+        // start input in the resumed context, so it carries the ticket id
+        // the activity re-reads, next to the decision for the journal.
         var resumed = await _workflowResumer.ResumeAsync<WaitApprovalDecisionActivity>(
             StimulusPayload(ticketId.ToString()),
             new ResumeBookmarkOptions
             {
                 Input = new Dictionary<string, object>
                 {
+                    ["ticketId"] = ticketId.ToString(),
                     ["decision"] = decision.ToString(),
                     ["decidedBy"] = decidedBy
                 }
