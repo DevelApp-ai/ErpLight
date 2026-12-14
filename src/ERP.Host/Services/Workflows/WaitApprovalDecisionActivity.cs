@@ -23,7 +23,7 @@ public sealed class WaitApprovalDecisionActivity : Activity
         // the run with; the bookmark waits for exactly that ticket.
         var ticketId = context.TryGetWorkflowInput<string>("ticketId", out var ticketIdInput)
             ? ticketIdInput
-            : string.Empty;
+            : context.GetVariable<string>("ticketId") ?? string.Empty;
 
         context.AddExecutionLogEntry(
             "Info",
@@ -57,7 +57,7 @@ public sealed class WaitApprovalDecisionActivity : Activity
         var collector = context.GetRequiredService<WorkflowEvidenceCollector>();
         var ticketId = context.TryGetWorkflowInput<string>("ticketId", out var ticketIdInput)
             ? ticketIdInput
-            : string.Empty;
+            : context.GetVariable<string>("ticketId") ?? string.Empty;
 
         ApprovalTicket? ticket = null;
         if (Guid.TryParse(ticketId, out var parsed))

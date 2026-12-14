@@ -112,7 +112,7 @@ public class ApprovalFlowTests
         Assert.Equal(2, entries.Count);
         Assert.Equal("approval-requested", entries[0].EventName);
         Assert.Equal("approval-decided", entries[1].EventName);
-        Assert.Contains("approved by lars", entries[1].Message);
+        Assert.Contains("Approved by lars", entries[1].Message);
         Assert.Equal(entries[0].WorkflowInstanceId, entries[1].WorkflowInstanceId);
 
         var readBack = await harness.Flow.GetAsync(ticket.TicketId);
@@ -133,7 +133,7 @@ public class ApprovalFlowTests
         Assert.Equal(ApprovalTicketStatus.Rejected, decided.Status);
         var entry = Assert.Single(harness.Collector.Snapshot(), candidate =>
             candidate.EventName == "approval-decided");
-        Assert.Contains("rejected by lars", entry.Message);
+        Assert.Contains("Rejected by lars", entry.Message);
     }
 
     [Fact]

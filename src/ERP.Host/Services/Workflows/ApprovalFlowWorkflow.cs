@@ -38,6 +38,12 @@ public static class ApprovalFlowWorkflowBuilder
         builder.Id = VersionId;
         builder.Version = Version;
         builder.Name = "Document approval";
+
+        // The ticket id travels as the workflow input the flow starts the
+        // run with; declaring it makes the input part of the definition
+        // contract the runtime input bag is matched against.
+        builder.WithInput<string>("ticketId");
+
         builder.Root = new Sequence
         {
             Activities =

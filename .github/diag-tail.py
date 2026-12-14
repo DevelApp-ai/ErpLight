@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# TEMP CI diagnostic (M17 PR 4): grep the captured test console log for
-# failed-test blocks and failure summaries only, emitted as annotations.
-# Emitted only on failure; removed before merge.
+# TEMP CI diagnostic (M17 PR 4): emit each failed test and its error
+# details as one compact annotation. Emitted only on failure; removed
+# before merge.
 import re
 import sys
 
@@ -18,39 +18,46 @@ except FileNotFoundError:
     sys.exit(0)
 
 failed_start = re.compile(r"^\s*Failed\s+[A-Za-z0-9_.]+\s*\[")
-summary = re.compile(r"Test Run Failed|Failed!|error message|stack trace|exception was thrown", re.IGNORECASE)
+boundary = re.compile(r"^\s*(Passed|Skipped|Failed)\s+[A-Za-z0-9_.]+\s*\[|^\[xUnit\.net|^\s*Test run for|Test Run |^Total tests")
+
+
+def collect_matches(reg):
+    out = []
+    for line in lines:
+        if reg.search(line):
+            out.append(line)
+    return out
+
 
 blocks = []
-current = []
+current = None
 for line in lines:
     if failed_start.match(line):
         if current:
             blocks.append(current)
         current = [line]
-    elif current is not None and len(current) < 16:
-        if line.strip():
+    elif current is not None:
+        if boundary.match(line) or len(current) >= 22:
+            blocks.append(current)
+            current = None
+        else:
             current.append(line)
-    elif current and len(current) >= 16:
-        blocks.append(current)
-        current = []
 if current:
     blocks.append(current)
 
 emitted = 0
 for block in blocks:
-    for line in block:
-        print("::error title=test-diag::" + esc(line[:500]))
-        emitted += 1
-    if emitted > 60:
+    name = block[0].strip()[:200]
+    payload = esc(" | ".join(part.strip()[:180] for part in block[1:22]))
+    print("::error title=test-diag::" + esc(name) + " :: " + payload)
+    emitted += 1
+    if emitted >= 25:
         break
 
-for line in lines:
-    if summary.search(line) and not failed_start.match(line):
-        print("::error title=test-diag::" + esc(line[:500]))
-        emitted += 1
-        if emitted > 80:
-            break
+for line in collect_matches(re.compile(r"Test Run Failed|Failed!|error message|exception was thrown", re.IGNORECASE))[:10]:
+    print("::error title=test-diag::" + esc(line.strip()[:400]))
+    emitted += 1
 
 if emitted == 0:
-    for line in lines[-15:]:
-        print("::error title=test-diag::" + esc(line[:500]))
+    for line in lines[-12:]:
+        print("::error title=test-diag::" + esc(line[:400]))
