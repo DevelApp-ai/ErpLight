@@ -92,6 +92,30 @@ public class ContractService : IContractService
     }
 
     /// <inheritdoc />
+    public async Task<LegalObligation> GetObligationAsync(
+        Guid obligationId, CancellationToken cancellationToken = default)
+        => await _database.Obligations.FirstOrDefaultAsync(o => o.Id == obligationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"obligation '{obligationId}' does not exist");
+
+    /// <inheritdoc />
+    public async Task<LegalObligation> FulfillObligationAsync(
+        Guid obligationId, CancellationToken cancellationToken = default)
+    {
+        var row = await _database.Obligations.FirstOrDefaultAsync(o => o.Id == obligationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"obligation '{obligationId}' does not exist");
+        if (!string.Equals(row.Status, "open", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"obligation '{obligationId}' is not open");
+        }
+
+        row.Status = "fulfilled";
+        await _database.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Contracts: fulfilled obligation {ObligationId}", row.Id);
+        return row;
+    }
+
+    /// <inheritdoc />
     public async Task<ContractDecision> ValidateActiveOperationAsync(
         Guid contractId, DateOnly today, CancellationToken cancellationToken = default)
         => Contracts.ValidateActiveOperation(await ContractAsync(contractId, cancellationToken), today);
