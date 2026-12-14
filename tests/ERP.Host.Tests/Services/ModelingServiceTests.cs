@@ -655,6 +655,55 @@ public class ModelingServiceTests
     }
 
     [Fact]
+    public async Task Contracts_GetObligation_UnknownObligationThrows()
+    {
+        // Arrange
+        var harness = new Harness();
+
+        // Act
+        var unknown = Guid.NewGuid();
+
+        // Act + Assert
+        await Assert.ThrowsAsync<KeyNotFoundException>(
+            () => harness.Contracts.GetObligationAsync(unknown));
+    }
+
+    [Fact]
+    public async Task Contracts_FulfillObligation_ClosesTheRegisterEntry()
+    {
+        // Arrange
+        var harness = new Harness();
+        var contract = await harness.Contracts.AddContractAsync(
+            new Contract(Guid.NewGuid(), null, null, Today.AddDays(-365), Today.AddDays(30)));
+        var obligation = await harness.Contracts.AddObligationAsync(
+            contract.Id, new Obligation(contract.Id, "delivery-confirmation", DueOn: Today.AddDays(-1)));
+
+        // Act
+        var fulfilled = await harness.Contracts.FulfillObligationAsync(obligation.Id);
+
+        // Assert: the closed entry leaves the due-obligation query.
+        Assert.Equal("fulfilled", fulfilled.Status);
+        Assert.Empty(await harness.Contracts.FindDueObligationsAsync(Today));
+    }
+
+    [Fact]
+    public async Task Contracts_FulfillObligation_NotOpenRefused()
+    {
+        // Arrange
+        var harness = new Harness();
+        var contract = await harness.Contracts.AddContractAsync(
+            new Contract(Guid.NewGuid(), null, null, Today.AddDays(-365), Today.AddDays(30)));
+        var obligation = await harness.Contracts.AddObligationAsync(
+            contract.Id, new Obligation(contract.Id, "delivery-confirmation", DueOn: Today.AddDays(-1)));
+        await harness.Contracts.FulfillObligationAsync(obligation.Id);
+
+        // Act + Assert
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Contracts.FulfillObligationAsync(obligation.Id));
+        Assert.Contains("is not open", exception.Message);
+    }
+
+    [Fact]
     public async Task Contracts_ValidateActiveOperation_ExpiredContractRefused()
     {
         // Arrange
