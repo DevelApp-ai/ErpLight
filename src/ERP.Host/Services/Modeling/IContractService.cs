@@ -43,6 +43,28 @@ public interface IContractService
         DateOnly today, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads one obligation register entry by id.
+    /// </summary>
+    /// <param name="obligationId">The obligation.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The obligation row.</returns>
+    /// <exception cref="KeyNotFoundException">When the obligation does not exist.</exception>
+    Task<LegalObligation> GetObligationAsync(
+        Guid obligationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records the human fulfillment confirmation: closes an open
+    /// obligation register entry so it leaves the due-obligation query.
+    /// </summary>
+    /// <param name="obligationId">The obligation.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The closed obligation row.</returns>
+    /// <exception cref="KeyNotFoundException">When the obligation does not exist.</exception>
+    /// <exception cref="InvalidOperationException">When the obligation is not open.</exception>
+    Task<LegalObligation> FulfillObligationAsync(
+        Guid obligationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The write-path rule for contract-governed operations: refuses
     /// operations on expired contracts.
     /// </summary>
