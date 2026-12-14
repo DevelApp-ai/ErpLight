@@ -15,6 +15,7 @@ using ERP.Host.Services.Postmaster;
 using ERP.Host.Services.Resilience;
 using ERP.Host.Services.SchemaRegistry;
 using ERP.Host.Services.Workflows;
+using ERP.SharedKernel.Approvals;
 using ERP.SharedKernel.Configuration;
 using ERP.SharedKernel.Contracts;
 using ERP.SharedKernel.Contracts.Auth;
@@ -229,12 +230,23 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
         elsa.UseWorkflowRuntime();
         elsa.AddActivity<RecordEvidenceActivity>();
         elsa.AddActivity<WaitOutboxEventActivity>();
+        elsa.AddActivity<WaitApprovalDecisionActivity>();
     });
     builder.Services.AddWorkflowsProvider<TenantWorkflowProvider>();
     builder.Services.AddScoped<IWorkflowMaterializer, CatalogWorkflowMaterializer>();
     builder.Services.AddSingleton<WorkflowEvidenceCollector>();
     builder.Services.AddSingleton<ITenantWorkflowCatalog, InMemoryWorkflowCatalog>();
     builder.Services.AddScoped<IIntegrationEventHandler<DecisionTableUpdatedEvent>, DecisionTableWorkflowTriggerHandler>();
+
+    // Approval flow (TDS v3.0 section 6.7, milestone M17): the IApprovalFlow
+    // seam from SharedKernel, implemented over Elsa: the provider imports
+    // the approval workflow with its materializer, the ticket store is the
+    // ledger behind the seam, and the flow starts and resumes the run
+    // carrying the human task.
+    builder.Services.AddWorkflowsProvider<ApprovalWorkflowProvider>();
+    builder.Services.AddScoped<IWorkflowMaterializer, ApprovalWorkflowMaterializer>();
+    builder.Services.AddSingleton<ApprovalTicketStore>();
+    builder.Services.AddScoped<IApprovalFlow, ElsaApprovalFlow>();
 }
 
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
@@ -462,6 +474,36 @@ app.MapPost(
     (HttpRequest request, IDecisionTableService rules, CancellationToken cancellationToken)
         => RulesEndpoints.EvaluateAsync(rules, request.Body, request.Headers["X-Tenant-Id"], cancellationToken))
     .RequireAuthorization();
+
+// Approval human task surface (TDS v3.0 section 6.7, milestone M17): the
+// endpoints sit on the SharedKernel IApprovalFlow seam: request a
+// decision, read a ticket, list pending tickets, record the decision.
+// Only while Workflows:Enabled is on, because the flow implementation is
+// Elsa-backed; behind the authorization policy like every other API
+// surface.
+if (app.Configuration.GetValue("Workflows:Enabled", false))
+{
+    app.MapPost(
+        "/api/workflows/approvals",
+        (HttpRequest request, IApprovalFlow approvals, CancellationToken cancellationToken)
+            => ApprovalEndpoints.RequestApprovalAsync(approvals, request.Body, cancellationToken))
+        .RequireAuthorization();
+    app.MapGet(
+        "/api/workflows/approvals/pending",
+        (string? tenantId, IApprovalFlow approvals, CancellationToken cancellationToken)
+            => ApprovalEndpoints.ListPendingApprovalsAsync(approvals, tenantId, cancellationToken))
+        .RequireAuthorization();
+    app.MapGet(
+        "/api/workflows/approvals/{ticketId:guid}",
+        (Guid ticketId, IApprovalFlow approvals, CancellationToken cancellationToken)
+            => ApprovalEndpoints.GetApprovalAsync(approvals, ticketId, cancellationToken))
+        .RequireAuthorization();
+    app.MapPost(
+        "/api/workflows/approvals/{ticketId:guid}/decision",
+        (Guid ticketId, HttpRequest request, IApprovalFlow approvals, CancellationToken cancellationToken)
+            => ApprovalEndpoints.DecideApprovalAsync(approvals, ticketId, request.Body, cancellationToken))
+        .RequireAuthorization();
+}
 
 // Serve the merged OpenAPI document (the Swagger UI is development-only;
 // the JSON document carries no secrets and the endpoints stay secured by
