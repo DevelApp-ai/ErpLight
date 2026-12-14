@@ -22,6 +22,7 @@ using ERP.SharedKernel.Contracts.Auth;
 using ERP.SharedKernel.Events;
 using ERP.SharedKernel.Events.Outbox;
 using ERP.SharedKernel.Jobs;
+using ERP.SharedKernel.Legal;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -231,6 +232,7 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
         elsa.AddActivity<RecordEvidenceActivity>();
         elsa.AddActivity<WaitOutboxEventActivity>();
         elsa.AddActivity<WaitApprovalDecisionActivity>();
+        elsa.AddActivity<WaitObligationFulfillmentActivity>();
     });
     builder.Services.AddWorkflowsProvider<TenantWorkflowProvider>();
     builder.Services.AddScoped<IWorkflowMaterializer, CatalogWorkflowMaterializer>();
@@ -247,6 +249,19 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
     builder.Services.AddScoped<IWorkflowMaterializer, ApprovalWorkflowMaterializer>();
     builder.Services.AddSingleton<ApprovalTicketStore>();
     builder.Services.AddScoped<IApprovalFlow, ElsaApprovalFlow>();
+
+    // Obligation monitoring flow (TDS v3.0 section 6.7, milestone M17):
+    // the IObligationFlow seam from SharedKernel, implemented over Elsa
+    // on top of the M16 obligation register: the provider imports the
+    // obligation monitoring workflow with its materializer, the watch
+    // store is the ledger behind the seam, and the flow starts and
+    // resumes the run carrying the human task. Confirming a fulfillment
+    // closes the register entry, so the due-obligation query and the
+    // watch surface never disagree.
+    builder.Services.AddWorkflowsProvider<ObligationWorkflowProvider>();
+    builder.Services.AddScoped<IWorkflowMaterializer, ObligationWorkflowMaterializer>();
+    builder.Services.AddSingleton<ObligationWatchStore>();
+    builder.Services.AddScoped<IObligationFlow, ElsaObligationFlow>();
 }
 
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
@@ -502,6 +517,37 @@ if (app.Configuration.GetValue("Workflows:Enabled", false))
         "/api/workflows/approvals/{ticketId:guid}/decision",
         (Guid ticketId, HttpRequest request, IApprovalFlow approvals, CancellationToken cancellationToken)
             => ApprovalEndpoints.DecideApprovalAsync(approvals, ticketId, request.Body, cancellationToken))
+        .RequireAuthorization();
+}
+
+// Obligation monitoring human task surface (TDS v3.0 section 6.7,
+// milestone M17): the endpoints sit on the SharedKernel IObligationFlow
+// seam: start a watch on a due obligation, read one watch, list
+// watching entries, record the fulfillment confirmation. Only while
+// Workflows:Enabled is on, because the flow implementation is
+// Elsa-backed; behind the authorization policy like every other API
+// surface.
+if (app.Configuration.GetValue("Workflows:Enabled", false))
+{
+    app.MapPost(
+        "/api/workflows/obligations",
+        (HttpRequest request, IObligationFlow obligations, CancellationToken cancellationToken)
+            => ObligationEndpoints.WatchObligationAsync(obligations, request.Body, cancellationToken))
+        .RequireAuthorization();
+    app.MapGet(
+        "/api/workflows/obligations/watching",
+        (string? tenantId, IObligationFlow obligations, CancellationToken cancellationToken)
+            => ObligationEndpoints.ListWatchingAsync(obligations, tenantId, cancellationToken))
+        .RequireAuthorization();
+    app.MapGet(
+        "/api/workflows/obligations/{obligationId:guid}",
+        (Guid obligationId, IObligationFlow obligations, CancellationToken cancellationToken)
+            => ObligationEndpoints.GetWatchAsync(obligations, obligationId, cancellationToken))
+        .RequireAuthorization();
+    app.MapPost(
+        "/api/workflows/obligations/{obligationId:guid}/fulfillment",
+        (Guid obligationId, HttpRequest request, IObligationFlow obligations, CancellationToken cancellationToken)
+            => ObligationEndpoints.FulfillObligationAsync(obligations, obligationId, request.Body, cancellationToken))
         .RequireAuthorization();
 }
 
