@@ -31,8 +31,8 @@ This checklist tracks implementation progress from the production-readiness asse
 
 ## Phase 6 — Observability
 - [x] Add correlation IDs for request tracing baseline
-- [ ] Add metrics/traces and dashboards for host + plugins
-- [ ] Add alerting for load failures, event handling errors, and latency
+- [ ] Add metrics/traces and dashboards for host + plugins — covered code+infra side by #86 (host OTel wiring, helm telemetry env), #93 (collector + Prometheus + Grafana stack in deploy/kustomize/base/monitoring/), #94 (job/outbox outcome metrics, DevelApp.* trace source); rig/Talos validation via kit suite 18 (Kit v26, develapp-k8s-testkit #14); tick after the runs, see #25
+- [ ] Add alerting for load failures, event handling errors, and latency — covered by deploy/kustomize/base/monitoring/rules/erplight-alerts.yml (#93/#94: load failures, job/outbox event errors, latency, probe health) + HM-9 HarborChain (#83); chain application pending Harbormaster operator LOP3, see #26
 
 ## Phase 7 — CI/CD & Release
 - [x] Add lint/static analysis quality gates and enforce branch protections — CodeQL + quality-gates lane (dependency review, Trivy, dotnet format verify) in CI; branch protection enforced as repo/org setting (decisions #28/#29) (#52)
@@ -43,4 +43,4 @@ This checklist tracks implementation progress from the production-readiness asse
 ## Phase 8 — Operability
 - [x] Create operational docs: runbook, on-call, incident process (docs/Operations-Runbook.md, #49)
 - [x] Add configuration matrix for all environments (docs/Configuration-Matrix.md, #49)
-- [ ] Perform staging load and failover tests before first production cutover
+- [ ] Perform staging load and failover tests before first production cutover — test assets ready: kit suite 19 (develapp-k8s-testkit #13) + plan docs/Load-Failover-Test-Plan.md (#85); rig run pending (attach results/19-erplight-load-failover.json), see #51
