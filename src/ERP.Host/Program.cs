@@ -227,6 +227,14 @@ builder.Services.AddScoped<IDataMapService, DataMapService>();
 builder.Services.AddScoped<IRetentionService, RetentionService>();
 builder.Services.AddScoped<IErasureService, ErasureService>();
 
+// NIS2/DORA/AI registers (TDS v3.0 sections 10.2 to 10.4, milestone
+// M18 part 3): the incident, risk, ICT services and AI register
+// services, all writing through the audit surface above.
+builder.Services.AddScoped<IIncidentService, IncidentService>();
+builder.Services.AddScoped<IRiskRegisterService, RiskRegisterService>();
+builder.Services.AddScoped<IIctRegisterService, IctRegisterService>();
+builder.Services.AddScoped<IAiRegisterService, AiRegisterService>();
+
 // Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
 // process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
 // host registers Elsa on its in-memory stores with the tenant workflow
@@ -557,6 +565,76 @@ app.MapGet(
     "/api/compliance/audit",
     (string? tenantId, string? module, IAuditService audit, CancellationToken cancellationToken)
         => ComplianceEndpoints.ListAuditAsync(audit, tenantId, module, cancellationToken))
+    .RequireAuthorization();
+
+// NIS2/DORA/AI register surface (TDS v3.0 sections 10.2 to 10.4,
+// milestone M18 part 3): the incident register with its NIS2 and DORA
+// reporting steps, the module risk register with the control
+// self-assessments, the ICT services register and the AI register.
+app.MapPost(
+    "/api/compliance/incidents",
+    (HttpRequest request, IIncidentService incidents, CancellationToken cancellationToken)
+        => ComplianceEndpoints.RegisterIncidentAsync(incidents, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/incidents",
+    (string? tenantId, IIncidentService incidents, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListIncidentsAsync(incidents, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/incidents/overdue",
+    (string? on, string? tenantId, IIncidentService incidents, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListOverdueAsync(incidents, on, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/incidents/{incidentId:guid}/nis2-report",
+    (Guid incidentId, HttpRequest request, IIncidentService incidents, CancellationToken cancellationToken)
+        => ComplianceEndpoints.MarkNis2ReportedAsync(incidents, incidentId, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/incidents/{incidentId:guid}/dora-report",
+    (Guid incidentId, HttpRequest request, IIncidentService incidents, CancellationToken cancellationToken)
+        => ComplianceEndpoints.MarkDoraReportedAsync(incidents, incidentId, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/risk-entries",
+    (HttpRequest request, IRiskRegisterService risks, CancellationToken cancellationToken)
+        => ComplianceEndpoints.AddRiskEntryAsync(risks, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/risk-entries",
+    (string? tenantId, IRiskRegisterService risks, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListRiskEntriesAsync(risks, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/control-assessments",
+    (HttpRequest request, IRiskRegisterService risks, CancellationToken cancellationToken)
+        => ComplianceEndpoints.AddControlAssessmentAsync(risks, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/control-assessments",
+    (string? tenantId, IRiskRegisterService risks, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListControlAssessmentsAsync(risks, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/ict-services",
+    (HttpRequest request, IIctRegisterService ict, CancellationToken cancellationToken)
+        => ComplianceEndpoints.AddIctServiceAsync(ict, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/ict-services",
+    (string? tenantId, IIctRegisterService ict, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListIctServicesAsync(ict, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/ai-register",
+    (HttpRequest request, IAiRegisterService ai, CancellationToken cancellationToken)
+        => ComplianceEndpoints.RegisterAiCapabilityAsync(ai, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/ai-register",
+    (string? tenantId, IAiRegisterService ai, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListAiCapabilitiesAsync(ai, tenantId, cancellationToken))
     .RequireAuthorization();
 
 // Approval human task surface (TDS v3.0 section 6.7, milestone M17): the
