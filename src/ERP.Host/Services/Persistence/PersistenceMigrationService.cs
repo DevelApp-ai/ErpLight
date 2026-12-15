@@ -37,7 +37,8 @@ public class PersistenceMigrationService
     /// outbox context (TDS v2.0 §4.6, milestone M8), the job ledger
     /// context (TDS v2.0 §4.7, milestone M12), the schema registry context
     /// (TDS v3.0 §4.3, milestone M15), the modeling primitives context
-    /// (TDS v3.0 §6, milestone M16) and the DbContext of every
+    /// (TDS v3.0 §6, milestone M16), the compliance context (TDS
+    /// v3.0 section 10, milestone M18) and the DbContext of every
     /// loaded plugin that implements <see cref="IDataModule"/>.
     /// </summary>
     public async Task MigrateAllAsync(IReadOnlyList<IPluginModule> plugins, CancellationToken cancellationToken = default)
@@ -71,6 +72,13 @@ public class PersistenceMigrationService
         var modelingContext = _serviceProvider.GetRequiredService<ModelingDbContext>();
         _logger.LogInformation("Persistence: migrating modeling ModelingDbContext");
         await MigrateAsync(modelingContext, cancellationToken);
+
+        // Compliance (TDS v3.0 section 10, milestone M18): the retention
+        // policy, legal hold, erasure request and audit rows live in
+        // their own schema in the same database.
+        var complianceContext = _serviceProvider.GetRequiredService<ComplianceDbContext>();
+        _logger.LogInformation("Persistence: migrating compliance ComplianceDbContext");
+        await MigrateAsync(complianceContext, cancellationToken);
 
         foreach (var plugin in plugins.Where(p => p is IDataModule))
         {
