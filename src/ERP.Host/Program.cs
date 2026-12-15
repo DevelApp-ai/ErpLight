@@ -5,6 +5,7 @@ using ERP.Host.Data;
 using ERP.Host.Models.Auth;
 using ERP.Host.Services;
 using ERP.Host.Services.Auth;
+using ERP.Host.Services.Compliance;
 using ERP.Host.Services.Identity;
 using ERP.Host.Services.Jobs;
 using ERP.Host.Services.Modeling;
@@ -212,6 +213,18 @@ builder.Services.AddScoped<IContractService, ContractService>();
 // the tenant overlay and evaluated through the primitives evaluator with
 // the why-panel trace.
 builder.Services.AddScoped<IDecisionTableService, DecisionTableService>();
+
+// Compliance pack (TDS v3.0 section 10, milestone M18): the host owns the
+// GDPR storage and services: the retention policy table and clock, the
+// legal holds, the tenant-scoped audit store, the data map generated from
+// the registered effective schemas, and the erasure drill over the party
+// surfaces. The rule engines live in the ERP.Compliance package; the
+// NIS2/DORA registers and the pack export land with parts 3-4.
+builder.Services.AddDbContext<ComplianceDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddScoped<IRetentionPolicyService, RetentionPolicyService>();
+builder.Services.AddScoped<ILegalHoldService, LegalHoldService>();
+builder.Services.AddScoped<IAuditStore, AuditStore>();
+builder.Services.AddScoped<IGdprService, GdprService>();
 
 // Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
 // process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
@@ -488,6 +501,65 @@ app.MapPost(
     "/api/rules/evaluate",
     (HttpRequest request, IDecisionTableService rules, CancellationToken cancellationToken)
         => RulesEndpoints.EvaluateAsync(rules, request.Body, request.Headers["X-Tenant-Id"], cancellationToken))
+    .RequireAuthorization();
+
+// Compliance surface (TDS v3.0 section 10, milestone M18): the GDPR pack:
+// retention policies and the retention clock, legal holds, the erasure
+// drill and its records, the data map, and the tenant-scoped audit store.
+app.MapPost(
+    "/api/compliance/retention-policies",
+    (HttpRequest request, IRetentionPolicyService retention, CancellationToken cancellationToken)
+        => ComplianceEndpoints.RegisterRetentionPolicyAsync(retention, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/retention-policies",
+    (IRetentionPolicyService retention, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListRetentionPoliciesAsync(retention, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/retention-clock",
+    (HttpRequest request, IRetentionPolicyService retention, CancellationToken cancellationToken)
+        => ComplianceEndpoints.EvaluateRetentionAsync(retention, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/legal-holds",
+    (HttpRequest request, ILegalHoldService holds, CancellationToken cancellationToken)
+        => ComplianceEndpoints.AddLegalHoldAsync(holds, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/legal-holds",
+    (string? tenantId, ILegalHoldService holds, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListLegalHoldsAsync(holds, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/legal-holds/{holdId:guid}/release",
+    (Guid holdId, ILegalHoldService holds, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ReleaseLegalHoldAsync(holds, holdId, cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/erasure-drills",
+    (HttpRequest request, IGdprService gdpr, CancellationToken cancellationToken)
+        => ComplianceEndpoints.RunErasureDrillAsync(gdpr, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/erasure-records",
+    (string? tenantId, IGdprService gdpr, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListErasureRecordsAsync(gdpr, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/data-map",
+    (HttpRequest request, IGdprService gdpr, CancellationToken cancellationToken)
+        => ComplianceEndpoints.GetDataMapAsync(gdpr, request.Headers["X-Tenant-Id"], cancellationToken))
+    .RequireAuthorization();
+app.MapPost(
+    "/api/compliance/audit",
+    (HttpRequest request, IAuditStore audit, CancellationToken cancellationToken)
+        => ComplianceEndpoints.AppendAuditEntryAsync(audit, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/audit",
+    (string? tenantId, string? fromUtc, string? toUtc, string? entityType, IAuditStore audit, CancellationToken cancellationToken)
+        => ComplianceEndpoints.QueryAuditAsync(audit, tenantId, fromUtc, toUtc, entityType, cancellationToken))
     .RequireAuthorization();
 
 // Approval human task surface (TDS v3.0 section 6.7, milestone M17): the
