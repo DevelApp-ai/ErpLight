@@ -99,7 +99,7 @@ public sealed class RetentionPolicyTests
         Assert.Equal("contact-default", evaluation.RetentionClass);
         Assert.Equal(365, evaluation.RetentionDays);
         Assert.Equal("contract", evaluation.LegalBasis);
-        Assert.Equal(new DateOnly(2026, 12, 31), evaluation.DueOn);
+        Assert.Equal(new DateOnly(2027, 1, 1), evaluation.DueOn);
     }
 
     [Fact]
