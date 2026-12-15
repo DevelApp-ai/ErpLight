@@ -234,6 +234,7 @@ builder.Services.AddScoped<IIncidentService, IncidentService>();
 builder.Services.AddScoped<IRiskRegisterService, RiskRegisterService>();
 builder.Services.AddScoped<IIctRegisterService, IctRegisterService>();
 builder.Services.AddScoped<IAiRegisterService, AiRegisterService>();
+builder.Services.AddScoped<ICompliancePackService, CompliancePackService>();
 
 // Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
 // process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
@@ -635,6 +636,16 @@ app.MapGet(
     "/api/compliance/ai-register",
     (string? tenantId, IAiRegisterService ai, CancellationToken cancellationToken)
         => ComplianceEndpoints.ListAiCapabilitiesAsync(ai, tenantId, cancellationToken))
+    .RequireAuthorization();
+
+// Compliance pack export (TDS v3.0 section 10.5, milestone M18 part
+// 4): one JSON file download bundling the data map, retention rules,
+// legal holds, erasure evidence, the NIS2/DORA registers, the AI
+// register and the audit summary.
+app.MapGet(
+    "/api/compliance/pack",
+    (string? tenantId, ICompliancePackService packs, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ExportPackAsync(packs, tenantId, cancellationToken))
     .RequireAuthorization();
 
 // Approval human task surface (TDS v3.0 section 6.7, milestone M17): the
