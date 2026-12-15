@@ -5,11 +5,13 @@ namespace ERP.Host.Data;
 /// <summary>
 /// The compliance persistence context (TDS v3.0 section 10, milestone
 /// M18): the retention policy table, the legal holds, the erasure
-/// request records, and the tenant-scoped audit store. The GDPR data
-/// map is generated from schema registry annotations and never
-/// persisted. EF InMemory tests ignore the jsonb column types, the same
-/// way the schema registry and modeling contexts keep their jsonb
-/// annotations InMemory-safe.
+/// request records, the tenant-scoped audit store, and the part 3
+/// registers: the NIS2/DORA incident register, the module risk register
+/// with control self-assessments, the ICT third-party services
+/// register and the AI register. The GDPR data map is generated from
+/// schema registry annotations and never persisted. EF InMemory tests
+/// ignore the jsonb column types, the same way the schema registry and
+/// modeling contexts keep their jsonb annotations InMemory-safe.
 /// </summary>
 public class ComplianceDbContext : DbContext
 {
@@ -30,6 +32,21 @@ public class ComplianceDbContext : DbContext
 
     /// <summary>The compliance.audit_entry rows.</summary>
     public DbSet<AuditEntryRow> AuditEntries => Set<AuditEntryRow>();
+
+    /// <summary>The compliance.incident rows (NIS2 and DORA field sets, TDS section 10.3 design note).</summary>
+    public DbSet<IncidentRow> Incidents => Set<IncidentRow>();
+
+    /// <summary>The compliance.risk_entry rows.</summary>
+    public DbSet<RiskEntryRow> RiskEntries => Set<RiskEntryRow>();
+
+    /// <summary>The compliance.control_assessment rows.</summary>
+    public DbSet<ControlAssessmentRow> ControlAssessments => Set<ControlAssessmentRow>();
+
+    /// <summary>The compliance.ict_service rows.</summary>
+    public DbSet<IctServiceRow> IctServices => Set<IctServiceRow>();
+
+    /// <summary>The compliance.ai_register rows.</summary>
+    public DbSet<AiRegisterRow> AiEntries => Set<AiRegisterRow>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -84,6 +101,62 @@ public class ComplianceDbContext : DbContext
             entity.Property(entry => entry.RetentionClass).HasMaxLength(100);
             entity.HasIndex(entry => new { entry.TenantId, entry.OccurredAtUtc });
             entity.HasIndex(entry => new { entry.Module, entry.Entity });
+        });
+
+        modelBuilder.Entity<IncidentRow>(entity =>
+        {
+            entity.ToTable("incident");
+            entity.Property(incident => incident.Module).HasMaxLength(100).IsRequired();
+            entity.Property(incident => incident.Title).HasMaxLength(300).IsRequired();
+            entity.Property(incident => incident.Severity).HasMaxLength(50).IsRequired();
+            entity.Property(incident => incident.Description).HasMaxLength(2000);
+            entity.Property(incident => incident.Nis2Status).HasMaxLength(32).IsRequired();
+            entity.Property(incident => incident.DoraClassification).HasMaxLength(100);
+            entity.Property(incident => incident.DoraStatus).HasMaxLength(32);
+            entity.Property(incident => incident.RegisteredBy).HasMaxLength(200).IsRequired();
+            entity.HasIndex(incident => new { incident.TenantId, incident.DetectedOn });
+        });
+
+        modelBuilder.Entity<RiskEntryRow>(entity =>
+        {
+            entity.ToTable("risk_entry");
+            entity.Property(entry => entry.Module).HasMaxLength(100).IsRequired();
+            entity.Property(entry => entry.RiskCode).HasMaxLength(50).IsRequired();
+            entity.Property(entry => entry.Description).HasMaxLength(2000).IsRequired();
+            entity.Property(entry => entry.ControlStatus).HasMaxLength(32).IsRequired();
+            entity.HasIndex(entry => new { entry.TenantId, entry.Module, entry.RiskCode }).IsUnique();
+        });
+
+        modelBuilder.Entity<ControlAssessmentRow>(entity =>
+        {
+            entity.ToTable("control_assessment");
+            entity.Property(assessment => assessment.Module).HasMaxLength(100).IsRequired();
+            entity.Property(assessment => assessment.ControlName).HasMaxLength(200).IsRequired();
+            entity.Property(assessment => assessment.Status).HasMaxLength(32).IsRequired();
+            entity.Property(assessment => assessment.EvidenceJson).HasColumnType("jsonb");
+            entity.Property(assessment => assessment.AssessedBy).HasMaxLength(200).IsRequired();
+            entity.HasIndex(assessment => new { assessment.TenantId, assessment.Module, assessment.AssessedOn });
+        });
+
+        modelBuilder.Entity<IctServiceRow>(entity =>
+        {
+            entity.ToTable("ict_service");
+            entity.Property(service => service.Provider).HasMaxLength(200).IsRequired();
+            entity.Property(service => service.ServiceDescription).HasMaxLength(2000).IsRequired();
+            entity.Property(service => service.Criticality).HasMaxLength(32).IsRequired();
+            entity.Property(service => service.ContractClausesJson).HasColumnType("jsonb");
+            entity.HasIndex(service => new { service.TenantId, service.Provider });
+            entity.HasIndex(service => service.ContractRef);
+        });
+
+        modelBuilder.Entity<AiRegisterRow>(entity =>
+        {
+            entity.ToTable("ai_register");
+            entity.Property(entry => entry.Capability).HasMaxLength(200).IsRequired();
+            entity.Property(entry => entry.Tier).HasMaxLength(32).IsRequired();
+            entity.Property(entry => entry.TransparencyArtifactRef).HasMaxLength(400);
+            entity.Property(entry => entry.EvaluationRecordJson).HasColumnType("jsonb");
+            entity.HasIndex(entry => new { entry.TenantId, entry.Capability }).IsUnique();
         });
     }
 }
