@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- NuGet Package Configuration -->
+    <PackageId>DevelApp.ErpLight.Compliance</PackageId>
+    <!-- Continues the org version line: SharedKernel 1.4.0 was cut by M12,
+         SchemaRegistry 1.5.0 by M15, ModelingPrimitives 1.6.0 by M16 and
+         1.7.0 by M17, so the compliance line ships as 1.8.0 (TDS v3.0
+         section 10, milestone M18). -->
+    <Version>1.8.0</Version>
+    <Authors>DevelApp.ai</Authors>
+    <Company>DevelApp.ai</Company>
+    <Description>Compliance primitives for ErpLight's JSON Schema-first model architecture (TDS v3.0 section 10): the GDPR personal-data map generated from x-erplight annotations, retention policy tables with clock resolution, and the erasure planner with legal holds and secondary-store propagation steps.</Description>
+    <PackageTags>ERP;Compliance;GDPR;NIS2;DORA;AIAct;DataMap;Retention;Erasure</PackageTags>
+    <RepositoryUrl>https://github.com/DevelApp-ai/ErpLight</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The x-erplight annotation vocabulary (TDS v3.0 section 4.3) read by
+         the data map builder and the retention resolution. -->
+    <ProjectReference Include="..\ERP.SchemaRegistry\ERP.SchemaRegistry.csproj" />
+  </ItemGroup>
+
+</Project>
