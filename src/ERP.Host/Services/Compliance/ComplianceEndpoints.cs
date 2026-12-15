@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using ERP.Host.Data;
 using Microsoft.AspNetCore.Http;
 
@@ -1067,6 +1068,37 @@ public static class ComplianceEndpoints
                 entry.TransparencyArtifactRef,
             }),
         });
+    }
+
+    /// <summary>
+    /// Generates the compliance pack export: one JSON document
+    /// bundling the data map, retention table, legal holds, erasure
+    /// evidence, the NIS2/DORA registers, the AI register and the
+    /// audit summary, delivered as a file download.
+    /// </summary>
+    public static async Task<IResult> ExportPackAsync(
+        ICompliancePackService packs,
+        string? tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(packs);
+
+        if (!OptionalTenantOf(tenantId, out var tenant, out var tenantError))
+        {
+            return Results.BadRequest(new { error = tenantError });
+        }
+
+        var pack = await packs.GenerateAsync(tenant, cancellationToken);
+        var json = JsonSerializer.Serialize(
+            pack,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                Converters = { new JsonStringEnumConverter() },
+            });
+        return Results.File(
+            System.Text.Encoding.UTF8.GetBytes(json),
+            "application/json",
+            "erplight-compliance-pack.json");
     }
 
     /// <summary>
