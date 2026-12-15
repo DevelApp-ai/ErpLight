@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace ERP.Compliance.Tests;
 
 public sealed class ErasurePlannerTests
