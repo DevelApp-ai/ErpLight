@@ -55,24 +55,6 @@ jobs:
       
     - name: Run tests
       run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
-
-    - name: Report the failing tests (temporary M20 diagnostic)
-      if: failure()
-      shell: bash
-      run: |
-        set +e
-        dotnet test tests/ERP.Host.Tests/ERP.Host.Tests.csproj --no-build --configuration Release --filter "FullyQualifiedName~ComplianceDora" --verbosity detailed > dora.log 2>&1
-        grep -E "Failed |Error Message|Expected:|Actual:|at ERP" dora.log | head -100 > report.txt
-        if [ ! -s report.txt ]; then
-          echo "No ComplianceDora failures; scanning the full suite." > report.txt
-          dotnet test ErpLight.sln --no-build --configuration Release --verbosity minimal > full.log 2>&1
-          grep -E "^\s+Failed " full.log | head -40 >> report.txt
-          grep -E "Error Message" -A 2 full.log | head -60 >> report.txt
-        fi
-        while IFS= read -r line; do
-          trimmed=$(echo "$line" | tr -d '\r' | sed 's/^[[:space:]]*//' | cut -c1-240)
-          if [ -n "$trimmed" ]; then echo "::error::$trimmed"; fi
-        done < report.txt
       
     - name: Upload coverage reports
       if: matrix.os == 'ubuntu-latest'

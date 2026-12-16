@@ -88,7 +88,7 @@ public class ComplianceDoraEndpointsTests
         var tests = new Mock<IResilienceTestService>();
         using var body = Body(
             """
-            {"module":"financialservices","scenarioName":"backup-restore","outcome":"passed","testedOn":"10/12/2026","testedBy":"lars"}
+            {"module":"financialservices","scenarioName":"backup-restore","outcome":"passed","testedOn":"15/12/2026","testedBy":"lars"}
             """);
 
         // Act
