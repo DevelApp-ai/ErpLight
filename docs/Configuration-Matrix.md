@@ -20,7 +20,7 @@ The promotion flow dev -> staging -> prod is PRT-5 #50: `promote.yml` into GitHu
 | Listen addresses | 5181 (http), 7068 (https) via launchSettings | 8080 in the container | 8080 in the container; ingress-nginx + TLS in front |
 | ERPLIGHT_PLUGIN_DIRECTORY | unset, falls back to PluginSettings:Directory | /app/plugins (PVC mount) | /app/plugins (PVC mount) |
 | PluginSettings:Directory | `plugins` | rendered to /app/plugins by the chart | same |
-| PluginSettings:AllowedModules | Party, Products, Orders, Inventory, Finance, HR, Projects, ProfessionalServices, Manufacturing | same 9 | same 9 (module set per environment via PVC staging) |
+| PluginSettings:AllowedModules | Party, Products, Orders, Inventory, Finance, HR, Projects, ProfessionalServices, Manufacturing, FinancialServices, Insurance | same 11 | same 11 (module set per environment via PVC staging) |
 | PluginSettings:SupportedPluginVersions | 1.0.0 - 1.3.0 | same | same; extend only with a release |
 | PluginSettings:EnforceAllowList | false | true | true |
 | Zitadel:Authority / ProjectId / ApiAudience | empty (local JWT scheme runs) | rig Zitadel project | prod Zitadel project per environment (PRT-5 #50) |
