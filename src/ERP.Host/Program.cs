@@ -236,6 +236,12 @@ builder.Services.AddScoped<IIctRegisterService, IctRegisterService>();
 builder.Services.AddScoped<IAiRegisterService, AiRegisterService>();
 builder.Services.AddScoped<ICompliancePackService, CompliancePackService>();
 
+// DORA deep pack (TDS v3.0 section 10.3, milestone M20 part 3): the
+// resilience-testing records and the DORA register export over the
+// M18 registers.
+builder.Services.AddScoped<IResilienceTestService, ResilienceTestService>();
+builder.Services.AddScoped<IDoraRegisterService, DoraRegisterService>();
+
 // Elsa Workflows spike (TDS v3.0 section 6.7, milestone M17): tier T3
 // process orchestration on Elsa 3.11. When Workflows:Enabled is on, the
 // host registers Elsa on its in-memory stores with the tenant workflow
@@ -646,6 +652,24 @@ app.MapGet(
     "/api/compliance/pack",
     (string? tenantId, ICompliancePackService packs, CancellationToken cancellationToken)
         => ComplianceEndpoints.ExportPackAsync(packs, tenantId, cancellationToken))
+    .RequireAuthorization();
+
+// DORA deep pack surface (TDS v3.0 section 10.3, milestone M20 part
+// 3): the resilience-testing records and the DORA register export.
+app.MapPost(
+    "/api/compliance/resilience-tests",
+    (HttpRequest request, IResilienceTestService resilience, CancellationToken cancellationToken)
+        => ComplianceEndpoints.RecordResilienceTestAsync(resilience, request.Body, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/resilience-tests",
+    (string? tenantId, IResilienceTestService resilience, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ListResilienceTestsAsync(resilience, tenantId, cancellationToken))
+    .RequireAuthorization();
+app.MapGet(
+    "/api/compliance/dora-register",
+    (string? tenantId, IDoraRegisterService dora, CancellationToken cancellationToken)
+        => ComplianceEndpoints.ExportDoraRegisterAsync(dora, tenantId, cancellationToken))
     .RequireAuthorization();
 
 // Approval human task surface (TDS v3.0 section 6.7, milestone M17): the
