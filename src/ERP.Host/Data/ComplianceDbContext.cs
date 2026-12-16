@@ -8,7 +8,8 @@ namespace ERP.Host.Data;
 /// request records, the tenant-scoped audit store, and the part 3
 /// registers: the NIS2/DORA incident register, the module risk register
 /// with control self-assessments, the ICT third-party services
-/// register and the AI register. The GDPR data map is generated from
+/// register and the AI register, plus the M20 resilience-testing records
+/// of the DORA deep pack. The GDPR data map is generated from
 /// schema registry annotations and never persisted. EF InMemory tests
 /// ignore the jsonb column types, the same way the schema registry and
 /// modeling contexts keep their jsonb annotations InMemory-safe.
@@ -47,6 +48,9 @@ public class ComplianceDbContext : DbContext
 
     /// <summary>The compliance.ai_register rows.</summary>
     public DbSet<AiRegisterRow> AiEntries => Set<AiRegisterRow>();
+
+    /// <summary>The compliance.resilience_test rows (DORA deep pack, M20).</summary>
+    public DbSet<ResilienceTestRow> ResilienceTests => Set<ResilienceTestRow>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -157,6 +161,17 @@ public class ComplianceDbContext : DbContext
             entity.Property(entry => entry.TransparencyArtifactRef).HasMaxLength(400);
             entity.Property(entry => entry.EvaluationRecordJson).HasColumnType("jsonb");
             entity.HasIndex(entry => new { entry.TenantId, entry.Capability }).IsUnique();
+        });
+
+        modelBuilder.Entity<ResilienceTestRow>(entity =>
+        {
+            entity.ToTable("resilience_test");
+            entity.Property(test => test.Module).HasMaxLength(100).IsRequired();
+            entity.Property(test => test.ScenarioName).HasMaxLength(200).IsRequired();
+            entity.Property(test => test.Outcome).HasMaxLength(32).IsRequired();
+            entity.Property(test => test.FindingsJson).HasColumnType("jsonb");
+            entity.Property(test => test.TestedBy).HasMaxLength(200).IsRequired();
+            entity.HasIndex(test => new { test.TenantId, test.Module, test.TestedOn });
         });
     }
 }

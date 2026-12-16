@@ -1102,6 +1102,140 @@ public static class ComplianceEndpoints
     }
 
     /// <summary>
+    /// Records one DORA resilience-testing result with its findings
+    /// payload; every recording lands in the audit store.
+    /// </summary>
+    public static async Task<IResult> RecordResilienceTestAsync(
+        IResilienceTestService tests,
+        Stream body,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tests);
+        ArgumentNullException.ThrowIfNull(body);
+
+        JsonObject root;
+        try
+        {
+            root = await ParseObjectAsync(body, cancellationToken);
+        }
+        catch (ComplianceBodyException ex)
+        {
+            return Results.BadRequest(new { error = ex.Message });
+        }
+
+        var module = (string?)root["module"];
+        var scenarioName = (string?)root["scenarioName"];
+        var outcome = (string?)root["outcome"];
+        if (string.IsNullOrWhiteSpace(module) || string.IsNullOrWhiteSpace(scenarioName)
+            || string.IsNullOrWhiteSpace(outcome))
+        {
+            return Results.BadRequest(
+                new { error = "The 'module', 'scenarioName' and 'outcome' properties are required." });
+        }
+
+        if (!RequiredDateOf(root, "testedOn", out var testedOn, out var dateError))
+        {
+            return Results.BadRequest(new { error = dateError });
+        }
+
+        var testedBy = (string?)root["testedBy"];
+        if (string.IsNullOrWhiteSpace(testedBy))
+        {
+            return Results.BadRequest(new { error = "The 'testedBy' property is required." });
+        }
+
+        if (!OptionalGuidOf(root, "tenantId", out var tenantId, out var tenantError))
+        {
+            return Results.BadRequest(new { error = tenantError });
+        }
+
+        try
+        {
+            var test = await tests.RecordTestAsync(
+                module, scenarioName, outcome, testedOn, testedBy,
+                (string?)root["findings"], tenantId, cancellationToken);
+            return Results.Ok(new
+            {
+                test.Id,
+                test.TenantId,
+                test.Module,
+                test.ScenarioName,
+                test.Outcome,
+                test.TestedOn,
+                test.TestedBy,
+                test.FindingsJson,
+            });
+        }
+        catch (ArgumentException ex)
+        {
+            return Unprocessable(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Lists the resilience-testing records, newest test day first.
+    /// </summary>
+    public static async Task<IResult> ListResilienceTestsAsync(
+        IResilienceTestService tests,
+        string? tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tests);
+
+        if (!OptionalTenantOf(tenantId, out var tenant, out var tenantError))
+        {
+            return Results.BadRequest(new { error = tenantError });
+        }
+
+        var rows = await tests.ListTestsAsync(tenant, cancellationToken);
+        return Results.Ok(new
+        {
+            tests = rows.Select(test => new
+            {
+                test.Id,
+                test.TenantId,
+                test.Module,
+                test.ScenarioName,
+                test.Outcome,
+                test.TestedOn,
+                test.TestedBy,
+            }),
+        });
+    }
+
+    /// <summary>
+    /// Generates the DORA register export: one JSON document bundling
+    /// the ICT risk register, the register of ICT services, the
+    /// DORA-classified incidents with their pending initial
+    /// notifications and the resilience-testing records, delivered as
+    /// a file download.
+    /// </summary>
+    public static async Task<IResult> ExportDoraRegisterAsync(
+        IDoraRegisterService dora,
+        string? tenantId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(dora);
+
+        if (!OptionalTenantOf(tenantId, out var tenant, out var tenantError))
+        {
+            return Results.BadRequest(new { error = tenantError });
+        }
+
+        var register = await dora.GenerateAsync(tenant, cancellationToken);
+        var json = JsonSerializer.Serialize(
+            register,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                Converters = { new JsonStringEnumConverter() },
+            });
+        return Results.File(
+            System.Text.Encoding.UTF8.GetBytes(json),
+            "application/json",
+            "erplight-dora-register.json");
+    }
+
+    /// <summary>
     /// Parses the request body into a JSON object; anything else is a
     /// body error mapped to 400 by the callers.
     /// </summary>
