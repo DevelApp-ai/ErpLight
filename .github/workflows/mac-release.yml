@@ -1,0 +1,35 @@
+name: Mac Release (hosted-only)
+
+# CI-Template lane policy (Lars 2026-12-23): NO local Mac hardware exists, so
+# the macOS build+test check is HOSTED-ONLY and runs ONLY on main pushes and
+# version tags - never per PR. PR merges therefore never depend on the
+# hosted-minutes budget (macOS minutes bill at ~10x the Linux rate). This
+# keeps the macOS cross-platform verification that ci-cd.yml's pre-v5 matrix
+# used to provide, without any PR latency or macOS queueing (the M23 main
+# runs queued on macOS runners for a day).
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  SOLUTION: ErpLight.sln
+
+jobs:
+  build-macos:
+    name: build-macos
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v5
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+    - name: Restore dependencies
+      run: dotnet restore "${{ env.SOLUTION }}"
+    - name: Build
+      run: dotnet build "${{ env.SOLUTION }}" --no-restore --configuration Release
+    - name: Test
+      run: dotnet test "${{ env.SOLUTION }}" --no-build --configuration Release --verbosity normal
