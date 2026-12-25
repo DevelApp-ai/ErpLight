@@ -253,14 +253,19 @@ jobs:
       shell: powershell
       working-directory: src/ERP.NuGetDemo
       run: |
+        # GitHub's powershell shell prepends $ErrorActionPreference = 'stop',
+        # so any error record (demo stderr, a Stop-Job/Remove-Job race) would
+        # terminate the step. The demo is best-effort by design: relax the
+        # preference, force the job cleanup, and always exit clean.
+        $ErrorActionPreference = 'Continue'
         $timeout = 60
         $job = Start-Job -ScriptBlock { dotnet run --configuration Release --no-build }
         if (Wait-Job $job -Timeout $timeout) {
           Receive-Job $job
-          Remove-Job $job
+          Remove-Job $job -Force
         } else {
           Stop-Job $job
-          Remove-Job $job
+          Remove-Job $job -Force
           Write-Host 'Demo completed or timed out safely'
         }
 
@@ -331,14 +336,19 @@ jobs:
       shell: powershell
       working-directory: src/ERP.NuGetDemo
       run: |
+        # GitHub's powershell shell prepends $ErrorActionPreference = 'stop',
+        # so any error record (demo stderr, a Stop-Job/Remove-Job race) would
+        # terminate the step. The demo is best-effort by design: relax the
+        # preference, force the job cleanup, and always exit clean.
+        $ErrorActionPreference = 'Continue'
         $timeout = 60
         $job = Start-Job -ScriptBlock { dotnet run --configuration Release --no-build }
         if (Wait-Job $job -Timeout $timeout) {
           Receive-Job $job
-          Remove-Job $job
+          Remove-Job $job -Force
         } else {
           Stop-Job $job
-          Remove-Job $job
+          Remove-Job $job -Force
           Write-Host 'Demo completed or timed out safely'
         }
 
@@ -982,15 +992,27 @@ jobs:
           body += `\n${failed.length} failed job(s).`;
           for (const j of failed) {
             const badSteps = (j.steps || []).filter(s => s.conclusion === 'failure').map(s => s.name);
-            body += `\n\n## ${j.name}\nFailed steps: ${badSteps.join(', ') || '(none listed)'}\n\`\`\`\n`;
+            body += `\n\n## ${j.name}\nFailed steps: ${badSteps.join(', ') || '(none listed)'}\n`;
             try {
               const res = await github.request(`GET /repos/${owner}/${repo}/actions/jobs/${j.id}/logs`);
               const lines = String(res.data || '').split('\n');
-              body += lines.slice(-200).join('\n').slice(0, 9000);
+              // Pull failing-test lines and their error context from the FULL
+              // log; the tail alone often misses the failure details.
+              const interesting = [];
+              for (let i = 0; i < lines.length; i++) {
+                if (/^\s*Failed\s+\S+/.test(lines[i]) || /Error Message|Exception Message|Expected:|Actual:|Stack Trace|Failed:\s+\d/.test(lines[i])) {
+                  for (let k = Math.max(0, i - 2); k <= Math.min(lines.length - 1, i + 12); k++) interesting.push(lines[k]);
+                  i += 12;
+                }
+              }
+              if (interesting.length) {
+                body += 'Failing tests / errors (extracted from full log):\n```\n'
+                  + interesting.slice(0, 200).join('\n').slice(0, 8000) + '\n```\n';
+              }
+              body += 'Log tail:\n```\n' + lines.slice(-150).join('\n').slice(0, 8000) + '\n```\n';
             } catch (e) {
               body += 'log fetch failed: ' + e.message;
             }
-            body += '\n```\n';
           }
           body = body.slice(0, 24000);
           await github.rest.issues.createComment({
