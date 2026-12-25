@@ -950,17 +950,19 @@ jobs:
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   diagnostics:
-    # TEMPORARY (removed before merge): posts the log tail of every failed
-    # job in this run as a PR comment, so Windows-lane failures can be
-    # diagnosed without log access.
+    # TEMPORARY (removed before merge): after the build lanes complete, posts
+    # the failing step names and log tails of every failed job in this run as
+    # a PR comment, so Windows-lane failures can be diagnosed without log
+    # access.
     name: diagnostics
     runs-on: ubuntu-latest
-    if: always()
+    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
+    if: ${{ !cancelled() }}
     permissions:
       pull-requests: write
       actions: read
     steps:
-    - name: Post failed-job log tails as PR comment
+    - name: Post failing steps and failed-job log tails as PR comment
       uses: actions/github-script@v8
       with:
         script: |
@@ -973,11 +975,12 @@ jobs:
           let body = '**CI diagnostics (temporary job, removed before merge)**\n\n'
             + `Run ${runId}: ${failed.length} failed job(s)\n`;
           for (const j of failed) {
-            body += `\n## ${j.name}\n\`\`\`\n`;
+            const badSteps = (j.steps || []).filter(s => s.conclusion === 'failure').map(s => s.name);
+            body += `\n## ${j.name}\nFailed steps: ${badSteps.join(', ') || '(none listed)'}\n\`\`\`\n`;
             try {
               const res = await github.request(`GET /repos/${owner}/${repo}/actions/jobs/${j.id}/logs`);
               const lines = String(res.data || '').split('\n');
-              body += lines.slice(-140).join('\n').slice(0, 9000);
+              body += lines.slice(-200).join('\n').slice(0, 9000);
             } catch (e) {
               body += 'log fetch failed: ' + e.message;
             }
