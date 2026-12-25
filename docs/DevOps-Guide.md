@@ -7,14 +7,28 @@ cross-platform support, and deployment.
 
 The repo uses GitHub Actions (`.github/workflows/`):
 
-- `ci-cd.yml` on pushes to `main`/`develop`, PRs and releases: build + test on
-  Ubuntu, Windows and macOS; pack, Certum-sign and publish the host packages
-  (`DevelApp.ErpLight.SharedKernel` and friends) in the fixed #73 order (GitHub
-  Packages, GitHub Release, NuGet.org; stable only on NuGet.org); M13 adds a
-  deploy-manifest lint lane (`helm lint`/`helm template` + `kubectl kustomize`)
-  and a container image lane publishing `ghcr.io/develapp-ai/erplight-host:v{version}`
-  on main pushes and releases (PRs build the image but never push; `:latest` is
-  never rendered)
+- `ci-cd.yml` on pushes to `main`/`develop`, PRs and releases: build + test
+  as v5 local-first race pairs (CI-Template lane policy): Linux and Windows
+  each run LOCAL-FIRST on the z13 machines (`z13-a-linux` / `z13-a`) with a
+  GitHub-hosted fallback lane (`ubuntu-latest` / `windows-latest`) that
+  follows its local sibling and stands down when the local lane carries;
+  either lane green = pair green in `all_ok`. On main pushes and releases the
+  pipeline packs, Certum-signs and publishes the host packages
+  (`DevelApp.ErpLight.SharedKernel` and friends) in the fixed #73 order
+  (GitHub Packages, GitHub Release, NuGet.org; stable only on NuGet.org),
+  with package, sign and publish as the same kind of local-first pair; the
+  M13 deploy-manifest lint lane (`helm lint`/`helm template` + `kubectl
+  kustomize`) and the container image lane (publishing
+  `ghcr.io/develapp-ai/erplight-host:v{version}` on main pushes and releases;
+  PRs build the image but never push; `:latest` is never rendered) stay on
+  hosted runners (docker/Trivy/helm/kubectl tooling)
+- `all-ok.yml`: the single `all_ok` merge gate (org decision #100): a
+  reconcile job on the local runner (hosted fallback) evaluates every check
+  run on the PR head sha and writes one `all_ok` commit status; branch
+  protection requires only that status. macOS is no longer part of PR CI
+  (no local Mac hardware)
+- `mac-release.yml`: the macOS build + test check, hosted-only, on main
+  pushes and `v*` tags only
 - `codeql.yml`: CodeQL analysis
 - `docs-notify.yml`: on every push to `main` (and on manual dispatch), sends a
   `repository_dispatch` (`erplight-docs-update`) to DevelApp-ai/ErpLight-Website so
@@ -29,7 +43,8 @@ The repo uses GitHub Actions (`.github/workflows/`):
   values file (`deploy/helm/erplight/values-staging.yaml` /
   `values-prod.yaml`); prod pins the resolved image digest. Runbook:
   `docs/Environment-Promotion.md`
-- Codecov upload on the Ubuntu leg
+- Codecov upload and the coverage-threshold gate on both Linux legs (local
+  first, hosted fallback)
 
 Plugin packages are NOT built here: they are packed, signed and published by
 [ErpLight-Plugin](https://github.com/DevelApp-ai/ErpLight-Plugin)'s own
@@ -64,9 +79,11 @@ dotnet run --project src/ERP.NuGetDemo
 
 ## Cross-platform support
 
-CI builds and tests on Windows (x64/arm64), Linux (x64/arm64) and macOS
-(x64/arm64); plugin loading uses cross-platform compatible paths and the resolved
-plugin directory is always absolute.
+PR CI runs local-first race pairs on Linux (`z13-a-linux` with an
+`ubuntu-latest` fallback) and Windows (`z13-a` with a `windows-latest`
+fallback); the macOS build + test check is hosted-only and runs on main
+pushes and `v*` tags (`mac-release.yml`). Plugin loading uses cross-platform
+compatible paths and the resolved plugin directory is always absolute.
 
 ## NuGet package management
 
@@ -103,7 +120,8 @@ dotnet build ErpLight.sln -c Release --no-restore
 - xUnit tests with plain `Assert` (org rule, no FluentAssertions) in
   `tests/ERP.Host.Tests` and `tests/ERP.SharedKernel.Tests`: unit tests plus host
   integration tests for the health/readiness endpoints and correlation IDs
-- Cross-platform validation on all three CI runners
+- Cross-platform validation on the Linux and Windows PR lanes, plus the
+  hosted-only macOS lane on main pushes and tags
 - Code coverage uploaded to Codecov; CodeQL on every push/PR
 - Nullable reference types and .NET analyzers enabled
 

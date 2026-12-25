@@ -1,5 +1,14 @@
 name: CI/CD Pipeline
 
+# v5 local-first race pairs (CI-Template lane policy, Lars 2026-12-23): Linux
+# and Windows build/test run LOCAL-FIRST on the z13 machines with a hosted
+# fallback lane that follows its local sibling and stands down when the local
+# lane carries (either lane green = pair green in all_ok). macOS is NOT part
+# of PR CI: there is no local Mac hardware, so the macOS build+test check
+# lives in mac-release.yml, HOSTED-ONLY, on main pushes and tags only. The
+# all_ok reconciler (all-ok.yml) gates the PR; branch protection requires
+# only the all_ok status.
+#
 # Package releases follow org decisions DevelApp-ai/DevelApp-Repo-Global#38
 # and #73 (incl. the SHA-256 amendment, 2026-11-12). Main pushes and
 # release-published events pack once, SIGN with Certum cloud code signing
@@ -7,14 +16,18 @@ name: CI/CD Pipeline
 # pin), then publish in the fixed #73 order - GitHub Packages -> GitHub
 # Release -> NuGet.org - with loud failures (the NuGet.org push is never
 # silently skipped). Prereleases are signed but never pushed to NuGet.org
-# (#73: stable-only there). On a main push the publish job cuts the GitHub
+# (#73: stable-only there). On a main push the publish pair cuts the GitHub
 # Release (tag v{version}) itself; on a release event the release already
-# exists. PR builds never sign.
+# exists. PR builds never sign. Package, sign and publish are the same kind
+# of v5 local-first pair as the build lanes.
 #
-# M13 (TDS v2.0 §4.11) adds the deploy tree (Helm chart + kustomize overlays)
-# to CI: a lint lane (helm lint/template + kustomize build on every trigger)
-# and an image lane that publishes ghcr.io/develapp-ai/erplight-host:v{version}
-# on main pushes and releases (:latest is never rendered; PRs build only).
+# M13 (TDS v2.0 section 4.11) adds the deploy tree (Helm chart + kustomize
+# overlays) to CI: a lint lane (helm lint/template + kustomize build on every
+# trigger) and an image lane that publishes
+# ghcr.io/develapp-ai/erplight-host:v{version} on main pushes and releases
+# (:latest is never rendered; PRs build only). Both stay on hosted runners:
+# docker, Trivy, helm and kubectl tooling is guaranteed there and the lanes
+# are light.
 
 on:
   push:
@@ -29,45 +42,40 @@ permissions:
   packages: write
 
 env:
-  DOTNET_VERSION: '8.0.x'
-  
+  DOTNET_VERSION: '8.0.x'   # z13-a-linux has 8.0.428 + 9.0.321. NEVER pin a band (9.0.2xx) on linux lanes.
+
 jobs:
-  build-and-test:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        
+  build-and-test-z13a-linux:
+    name: build-and-test-z13a-linux
+    runs-on: [self-hosted, z13-a-linux]
     steps:
     - name: Checkout code
       uses: actions/checkout@v5
-      
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
-        
+
     - name: Restore dependencies
       run: dotnet restore ErpLight.sln
-      
+
     - name: Build solution
       run: dotnet build ErpLight.sln --no-restore --configuration Release
-      
+
     - name: Run tests
       run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
-      
+
     - name: Upload coverage reports
-      if: matrix.os == 'ubuntu-latest'
       uses: codecov/codecov-action@v7
       with:
         files: '**/coverage.cobertura.xml'
         fail_ci_if_error: false
-        
+
     - name: Enforce coverage threshold
       # PRT-1 (#52): fail the lane when total line coverage drops below
       # COVERAGE_THRESHOLD. The measured value is emitted as a warning
       # annotation so the threshold can be ratcheted up over time.
-      if: matrix.os == 'ubuntu-latest'
       shell: bash
       env:
         # Measured 57.5% on 2026-12-08 (#58); ratchet UP over time.
@@ -95,38 +103,262 @@ jobs:
             sys.exit(1)
         print(f'Coverage gate passed: {pct:.1f}% >= {threshold:.0f}%')
         PY
+
     - name: Build plugins for runtime loading demo
       run: |
         dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release
-        
+
     - name: Test plugin loading with NuGet demo
       shell: bash
+      working-directory: src/ERP.NuGetDemo
       run: |
-        cd src/ERP.NuGetDemo
-        if [[ "${{ runner.os }}" == "Windows" ]]; then
-          # Windows: Use PowerShell with timeout
-          powershell -Command "& {
-            \$timeout = 60
-            \$job = Start-Job -ScriptBlock { dotnet run --configuration Release --no-build }
-            if (Wait-Job \$job -Timeout \$timeout) {
-              Receive-Job \$job
-              Remove-Job \$job
-            } else {
-              Stop-Job \$job
-              Remove-Job \$job
-              Write-Host 'Demo completed or timed out safely'
-            }
-          }"
-        else
-          # Unix/Linux/macOS: Use timeout command
-          timeout 60s dotnet run --configuration Release --no-build || echo "Demo completed or timed out safely"
-        fi
+        timeout 60s dotnet run --configuration Release --no-build || echo "Demo completed or timed out safely"
+
+  build-and-test-hosted:
+    name: build-and-test-hosted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # hosted lane stand-down self-cancel (CI-Template pattern)
+    steps:
+    - name: Follow the local lane - stand down when it carries, carry when it cannot
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Follows the local lane to a terminal state (max ~15 min). Local
+        # success -> cancel this hosted job (saves the duplicate lane);
+        # local failure or an unreachable runner -> this lane carries
+        # the build. continue-on-error: a denied cancel or gh hiccup means a
+        # duplicated lane, never a lost one.
+        jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        for i in $(seq 1 30); do
+          local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-and-test-z13a-linux") | .status')
+          local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-and-test-z13a-linux") | .conclusion')
+          if [ "$local_status" = "queued" ]; then
+            echo "local lane queued (runner unreachable) - carrying the lane"
+            exit 0
+          fi
+          if [ "$local_status" = "completed" ]; then
+            if [ "$local_conclusion" = "success" ]; then
+              own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-and-test-hosted") | .id')
+              echo "local lane succeeded - standing down (cancelling job $own_id)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate lane"
+              sleep 30
+              exit 0
+            fi
+            echo "local lane concluded $local_conclusion - carrying the lane"
+            exit 0
+          fi
+          sleep 30
+        done
+        echo "local lane still in_progress after the follow window - carrying the lane"
+
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Restore dependencies
+      run: dotnet restore ErpLight.sln
+
+    - name: Build solution
+      run: dotnet build ErpLight.sln --no-restore --configuration Release
+
+    - name: Run tests
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+
+    - name: Upload coverage reports
+      uses: codecov/codecov-action@v7
+      with:
+        files: '**/coverage.cobertura.xml'
+        fail_ci_if_error: false
+
+    - name: Enforce coverage threshold
+      # PRT-1 (#52): fail the lane when total line coverage drops below
+      # COVERAGE_THRESHOLD. The measured value is emitted as a warning
+      # annotation so the threshold can be ratcheted up over time.
+      shell: bash
+      env:
+        # Measured 57.5% on 2026-12-08 (#58); ratchet UP over time.
+        COVERAGE_THRESHOLD: '50'
+      run: |
+        python3 - <<'PY'
+        import glob, sys, xml.etree.ElementTree as ET
+        files = glob.glob('**/coverage.cobertura.xml', recursive=True)
+        if not files:
+            print('::error::No coverage.cobertura.xml produced by the test run')
+            sys.exit(1)
+        covered = valid = 0
+        for f in files:
+            root = ET.parse(f).getroot()
+            covered += int(float(root.get('lines-covered', '0')))
+            valid += int(float(root.get('lines-valid', '0')))
+        if valid == 0:
+            print('::error::Coverage report has zero valid lines')
+            sys.exit(1)
+        pct = 100.0 * covered / valid
+        threshold = float(__import__('os').environ['COVERAGE_THRESHOLD'])
+        print(f'::warning::Measured total line coverage: {pct:.1f}% (gate: {threshold:.0f}%)')
+        if pct < threshold:
+            print(f'::error::Coverage {pct:.1f}% is below the gate {threshold:.0f}%')
+            sys.exit(1)
+        print(f'Coverage gate passed: {pct:.1f}% >= {threshold:.0f}%')
+        PY
+
+    - name: Build plugins for runtime loading demo
+      run: |
+        dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release
+
+    - name: Test plugin loading with NuGet demo
+      shell: bash
+      working-directory: src/ERP.NuGetDemo
+      run: |
+        timeout 60s dotnet run --configuration Release --no-build || echo "Demo completed or timed out safely"
+
+  build-windows-z13a:
+    name: build-windows-z13a
+    # Windows local-first pair. z13-a has the SDK bands installed
+    # machine-wide (8.0.x / 9.0.2xx / 10.0 / 11.0.101).
+    runs-on: [self-hosted, z13-a]
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Restore dependencies
+      run: dotnet restore ErpLight.sln
+
+    - name: Build solution
+      run: dotnet build ErpLight.sln --no-restore --configuration Release
+
+    - name: Run tests
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+
+    - name: Build plugins for runtime loading demo
+      run: |
+        dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release
+
+    - name: Test plugin loading with NuGet demo
+      # Windows PowerShell (always present on the z13-a Windows runner);
+      # no bash dependency on the self-hosted lane.
+      shell: powershell
+      working-directory: src/ERP.NuGetDemo
+      run: |
+        # GitHub's powershell shell prepends $ErrorActionPreference = 'stop',
+        # so any error record (demo stderr, a Stop-Job/Remove-Job race) would
+        # terminate the step. The demo is best-effort by design: relax the
+        # preference, force the job cleanup, and always exit clean.
+        $ErrorActionPreference = 'Continue'
+        $timeout = 60
+        $job = Start-Job -ScriptBlock { dotnet run --configuration Release --no-build }
+        if (Wait-Job $job -Timeout $timeout) {
+          Receive-Job $job
+          Remove-Job $job -Force
+        } else {
+          Stop-Job $job
+          Remove-Job $job -Force
+          Write-Host 'Demo completed or timed out safely'
+        }
+
+  build-windows-hosted:
+    name: build-windows-hosted
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: write   # hosted lane stand-down self-cancel (CI-Template pattern)
+    steps:
+    - name: Follow the local lane - stand down when it carries, carry when it cannot
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Follows the local lane to a terminal state (max ~15 min). Local
+        # success -> cancel this hosted job (saves the duplicate lane);
+        # local failure or an unreachable runner -> this lane carries
+        # the build. continue-on-error: a denied cancel or gh hiccup means a
+        # duplicated lane, never a lost one.
+        jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        for i in $(seq 1 30); do
+          local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-windows-z13a") | .status')
+          local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-windows-z13a") | .conclusion')
+          if [ "$local_status" = "queued" ]; then
+            echo "local lane queued (runner unreachable) - carrying the lane"
+            exit 0
+          fi
+          if [ "$local_status" = "completed" ]; then
+            if [ "$local_conclusion" = "success" ]; then
+              own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "build-windows-hosted") | .id')
+              echo "local lane succeeded - standing down (cancelling job $own_id)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate lane"
+              sleep 30
+              exit 0
+            fi
+            echo "local lane concluded $local_conclusion - carrying the lane"
+            exit 0
+          fi
+          sleep 30
+        done
+        echo "local lane still in_progress after the follow window - carrying the lane"
+
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Restore dependencies
+      run: dotnet restore ErpLight.sln
+
+    - name: Build solution
+      run: dotnet build ErpLight.sln --no-restore --configuration Release
+
+    - name: Run tests
+      run: dotnet test ErpLight.sln --no-build --configuration Release --verbosity normal --collect:"XPlat Code Coverage"
+
+    - name: Build plugins for runtime loading demo
+      run: |
+        dotnet build src/ERP.NuGetDemo/ERP.NuGetDemo.csproj --configuration Release
+
+    - name: Test plugin loading with NuGet demo
+      # Windows PowerShell; same logic as the z13-a Windows lane.
+      shell: powershell
+      working-directory: src/ERP.NuGetDemo
+      run: |
+        # GitHub's powershell shell prepends $ErrorActionPreference = 'stop',
+        # so any error record (demo stderr, a Stop-Job/Remove-Job race) would
+        # terminate the step. The demo is best-effort by design: relax the
+        # preference, force the job cleanup, and always exit clean.
+        $ErrorActionPreference = 'Continue'
+        $timeout = 60
+        $job = Start-Job -ScriptBlock { dotnet run --configuration Release --no-build }
+        if (Wait-Job $job -Timeout $timeout) {
+          Receive-Job $job
+          Remove-Job $job -Force
+        } else {
+          Stop-Job $job
+          Remove-Job $job -Force
+          Write-Host 'Demo completed or timed out safely'
+        }
 
   deploy-lint:
-    # M13 (TDS v2.0 §4.11): the Helm chart must lint and render with default
-    # values, and both kustomize overlays must build, on every trigger. This
-    # lane is the static gate for the deploy tree; live validation runs on
-    # Lars's k3s rig via develapp-k8s-testkit.
+    # M13 (TDS v2.0 section 4.11): the Helm chart must lint and render with
+    # default values, and both kustomize overlays must build, on every
+    # trigger. This lane is the static gate for the deploy tree; live
+    # validation runs on Lars's k3s rig via develapp-k8s-testkit. Hosted
+    # only: helm and kubectl tooling is guaranteed there and the lane is
+    # light.
     name: Deploy manifests lint (helm + kustomize)
     runs-on: ubuntu-latest
 
@@ -159,15 +391,21 @@ jobs:
       run: kubectl kustomize deploy/kustomize/overlays/talos > /dev/null
 
   image:
-    # M13 (TDS v2.0 §4.11): container image for the host, cut as
+    # M13 (TDS v2.0 section 4.11): container image for the host, cut as
     # ghcr.io/develapp-ai/erplight-host:v{version} where {version} is the
     # SharedKernel package version - the same version source as the release
     # pipeline. Digest-pin discipline per the TDS: :latest is never rendered.
     # PRs build the image (no push) so the Dockerfile cannot rot silently.
+    # Hosted only: docker and Trivy tooling is guaranteed there.
     name: Container image (ghcr.io/develapp-ai/erplight-host)
     runs-on: ubuntu-latest
-    needs: [build-and-test, deploy-lint]
-    if: github.event_name == 'pull_request' || github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted, deploy-lint]
+    if: >-
+      !cancelled() &&
+      (needs.build-and-test-z13a-linux.result == 'success' || needs.build-and-test-hosted.result == 'success') &&
+      (needs.build-windows-z13a.result == 'success' || needs.build-windows-hosted.result == 'success') &&
+      needs.deploy-lint.result == 'success' &&
+      (github.event_name == 'pull_request' || github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     permissions:
       contents: read
       packages: write
@@ -185,7 +423,7 @@ jobs:
       run: dotnet publish src/ERP.Host/ERP.Host.csproj --configuration Release --output publish/container
 
     - name: Determine version
-      # Same trick as the publish job: the csprojs pin their own versions, so
+      # Same trick as the publish pair: the csprojs pin their own versions, so
       # read the version from the SharedKernel nupkg filename.
       if: github.event_name != 'pull_request'
       shell: bash
@@ -234,36 +472,109 @@ jobs:
         push: true
         tags: ghcr.io/develapp-ai/erplight-host:v${{ env.VERSION }}
 
-  package:
-    needs: build-and-test
-    runs-on: ubuntu-latest
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    
+  package-z13a-linux:
+    name: package-z13a-linux
+    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.build-and-test-z13a-linux.result == 'success' || needs.build-and-test-hosted.result == 'success') &&
+      (needs.build-windows-z13a.result == 'success' || needs.build-windows-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: [self-hosted, z13-a-linux]
     steps:
     - name: Checkout code
       uses: actions/checkout@v5
-      
+
     - name: Setup .NET
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
-        
+
     - name: Create NuGet packages
       run: |
         dotnet pack src/ERP.SharedKernel/ERP.SharedKernel.csproj --configuration Release --output ./packages
-        
+
     - name: Upload NuGet packages
       uses: actions/upload-artifact@v6
       with:
         name: nuget-packages-unsigned
         path: ./packages/*.nupkg
 
-  sign:
-    name: Sign NuGet Packages (Certum cloud)
-    runs-on: windows-latest
-    needs: package
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+  package-hosted:
+    name: package-hosted
+    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.build-and-test-z13a-linux.result == 'success' || needs.build-and-test-hosted.result == 'success') &&
+      (needs.build-windows-z13a.result == 'success' || needs.build-windows-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # hosted lane stand-down self-cancel (CI-Template pattern)
+    steps:
+    - name: Follow the local lane - stand down when it carries, carry when it cannot
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Follows the local lane to a terminal state (max ~15 min). Local
+        # success -> cancel this hosted job (saves the duplicate lane);
+        # local failure or an unreachable runner -> this lane carries
+        # the packaging. continue-on-error: a denied cancel or gh hiccup means a
+        # duplicated lane, never a lost one.
+        jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        for i in $(seq 1 30); do
+          local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "package-z13a-linux") | .status')
+          local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "package-z13a-linux") | .conclusion')
+          if [ "$local_status" = "queued" ]; then
+            echo "local lane queued (runner unreachable) - carrying the lane"
+            exit 0
+          fi
+          if [ "$local_status" = "completed" ]; then
+            if [ "$local_conclusion" = "success" ]; then
+              own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "package-hosted") | .id')
+              echo "local lane succeeded - standing down (cancelling job $own_id)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate lane"
+              sleep 30
+              exit 0
+            fi
+            echo "local lane concluded $local_conclusion - carrying the lane"
+            exit 0
+          fi
+          sleep 30
+        done
+        echo "local lane still in_progress after the follow window - carrying the lane"
 
+    - name: Checkout code
+      uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Create NuGet packages
+      run: |
+        dotnet pack src/ERP.SharedKernel/ERP.SharedKernel.csproj --configuration Release --output ./packages
+
+    - name: Upload NuGet packages
+      uses: actions/upload-artifact@v6
+      with:
+        name: nuget-packages-unsigned
+        path: ./packages/*.nupkg
+
+  sign-z13a:
+    name: sign-z13a
+    runs-on: [self-hosted, z13-a]
+    needs: [package-z13a-linux, package-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: read
     steps:
     - name: Download packages
       uses: actions/download-artifact@v6
@@ -338,16 +649,140 @@ jobs:
         name: nuget-packages-signed
         path: packages/*.nupkg
 
-  publish:
-    name: Publish (GitHub Packages -> Release -> NuGet.org)
-    runs-on: ubuntu-latest
-    needs: [package, sign]
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+  sign-hosted:
+    name: sign-hosted
+    runs-on: windows-latest
+    needs: [package-z13a-linux, package-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     permissions:
-      contents: write # release creation (tag v{version}) on main pushes
-      packages: write
-      id-token: write # OIDC token issuance for NuGet trusted publishing
+      contents: read
+      actions: write   # hosted lane stand-down self-cancel; also avoids a double TOTP window
+    steps:
+    - name: Follow the local lane - stand down when it carries, carry when it cannot
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Follows the local lane to a terminal state (max ~15 min). Local
+        # success -> cancel this hosted job (saves the duplicate lane);
+        # local failure or an unreachable runner -> this lane carries
+        # the signing. continue-on-error: a denied cancel or gh hiccup means a
+        # duplicated lane, never a lost one. The follow step means no double
+        # TOTP window: the hosted lane only reaches SimplySign when the local
+        # lane failed or its runner is unreachable.
+        jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        for i in $(seq 1 30); do
+          local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "sign-z13a") | .status')
+          local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "sign-z13a") | .conclusion')
+          if [ "$local_status" = "queued" ]; then
+            echo "local lane queued (runner unreachable) - carrying the lane"
+            exit 0
+          fi
+          if [ "$local_status" = "completed" ]; then
+            if [ "$local_conclusion" = "success" ]; then
+              own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "sign-hosted") | .id')
+              echo "local lane succeeded - standing down (cancelling job $own_id)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate lane"
+              sleep 30
+              exit 0
+            fi
+            echo "local lane concluded $local_conclusion - carrying the lane"
+            exit 0
+          fi
+          sleep 30
+        done
+        echo "local lane still in_progress after the follow window - carrying the lane"
 
+    - name: Download packages
+      uses: actions/download-artifact@v6
+      with:
+        name: nuget-packages-unsigned
+        path: packages/
+
+    - name: Validate signing inputs
+      # Fail fast BEFORE the SimplySign login consumes a TOTP window
+      # (values are never echoed).
+      shell: pwsh
+      env:
+        CERTUM_SIMPLYSIGN_USERID: ${{ secrets.CERTUM_SIMPLYSIGN_USERID }}
+        CERTUM_SIMPLYSIGN_OTP_URI: ${{ secrets.CERTUM_SIMPLYSIGN_OTP_URI }}
+        CERTUM_THUMBPRINT: ${{ secrets.CODE_SIGNING_CERT_THUMBPRINT }}
+        CERTUM_FINGERPRINT_SHA256: ${{ secrets.CODE_SIGNING_CERT_FINGERPRINT_SHA256 }}
+      run: |
+        foreach ($name in @('CERTUM_SIMPLYSIGN_USERID','CERTUM_SIMPLYSIGN_OTP_URI','CERTUM_THUMBPRINT','CERTUM_FINGERPRINT_SHA256')) {
+          if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+            throw "Missing signing input: $name (org secrets setup, decision #38)"
+          }
+        }
+        $tp = $env:CERTUM_THUMBPRINT -replace '\s',''
+        if ($tp -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Certificate thumbprint must be exactly 40 hex characters (CODE_SIGNING_CERT_THUMBPRINT org secret).' }
+        $fp = $env:CERTUM_FINGERPRINT_SHA256 -replace '\s',''
+        if ($fp -notmatch '^[0-9A-Fa-f]{64}$') { throw 'Certificate fingerprint must be exactly 64 hex characters (CODE_SIGNING_CERT_FINGERPRINT_SHA256 org secret, decision #73 amendment).' }
+        $uri = $null
+        if (-not [Uri]::TryCreate($env:CERTUM_SIMPLYSIGN_OTP_URI, [UriKind]::Absolute, [ref]$uri) -or
+            $uri.Scheme -ne 'otpauth' -or $uri.Host -ne 'totp' -or
+            $uri.Query -notmatch '[?&]secret=[A-Za-z2-7]+=*(&|$)') {
+          throw 'CERTUM_SIMPLYSIGN_OTP_URI must be the full otpauth://totp provisioning URI (org secrets setup, decision #38).'
+        }
+
+    - name: Connect to Certum SimplySign
+      # Pinned by full commit SHA; proven by the LocalTaskhandler signing
+      # test (run 43089090840, 2026-11-11). Never sees
+      # CERTUM_SIMPLYSIGN_PASSWORD - that secret stays dormant.
+      uses: dismine/windows-app-signing-setup-action@89ae3b032d4bc7a5b98d1a42a34e61ecb6faad64
+      with:
+        certum-username: ${{ secrets.CERTUM_SIMPLYSIGN_USERID }}
+        certum-otp-uri: ${{ secrets.CERTUM_SIMPLYSIGN_OTP_URI }}
+        certum-key-id: ${{ secrets.CODE_SIGNING_CERT_THUMBPRINT }}
+        capture-diagnostics: 'false'
+
+    - name: Sign NuGet packages
+      # SHA-256 fingerprint interface (decision #73 amendment, 2026-11-12):
+      # works identically on .NET 9 and .NET 10 SDKs; no SDK pin needed.
+      shell: pwsh
+      env:
+        CERTUM_FINGERPRINT_SHA256: ${{ secrets.CODE_SIGNING_CERT_FINGERPRINT_SHA256 }}
+      run: |
+        $fp = ($env:CERTUM_FINGERPRINT_SHA256 -replace '\s','').ToUpperInvariant()
+        $packages = @(Get-ChildItem packages/*.nupkg)
+        if (-not $packages.Count) { throw 'No packages found to sign.' }
+        foreach ($p in $packages) {
+          dotnet nuget sign $p.FullName --certificate-fingerprint $fp --timestamper http://time.certum.pl
+          if ($LASTEXITCODE -ne 0) { throw "Signing failed (exit $LASTEXITCODE): $($p.Name)" }
+        }
+
+    - name: Verify signatures (gate)
+      # Any invalid signature fails the job and blocks publishing.
+      shell: pwsh
+      run: |
+        foreach ($p in @(Get-ChildItem packages/*.nupkg)) {
+          dotnet nuget verify $p.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Signature verification failed (exit $LASTEXITCODE): $($p.Name)" }
+        }
+
+    - name: Upload signed packages
+      uses: actions/upload-artifact@v6
+      with:
+        name: nuget-packages-signed
+        path: packages/*.nupkg
+
+  publish-z13a-linux:
+    name: publish-z13a-linux
+    runs-on: [self-hosted, z13-a-linux]
+    needs: [package-z13a-linux, package-hosted, sign-z13a, sign-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
+      (needs.sign-z13a.result == 'success' || needs.sign-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: write   # release creation (tag v{version}) on main pushes
+      packages: write
+      id-token: write    # OIDC token issuance for NuGet trusted publishing
     steps:
     - name: Download signed packages
       uses: actions/download-artifact@v6
@@ -357,7 +792,7 @@ jobs:
 
     # Publishing order per org decision #73: GitHub Packages first, GitHub
     # Release second, NuGet.org last. On a release event the GitHub Release
-    # already exists (it is the trigger); on a main push the publish job
+    # already exists (it is the trigger); on a main push the publish pair
     # creates it from the package version. The NuGet.org push is never
     # silently skipped - a failure is a visible red job. Prereleases go to
     # GitHub Packages only, never to NuGet.org.
@@ -411,3 +846,116 @@ jobs:
       if: ${{ !github.event.release.prerelease }}
       # Keyless trusted-publishing key from the login step above.
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  publish-hosted:
+    name: publish-hosted
+    runs-on: ubuntu-latest
+    needs: [package-z13a-linux, package-hosted, sign-z13a, sign-hosted]
+    if: >-
+      !cancelled() &&
+      (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
+      (needs.sign-z13a.result == 'success' || needs.sign-hosted.result == 'success') &&
+      (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    permissions:
+      contents: write   # release creation (tag v{version}) on main pushes
+      packages: write
+      id-token: write    # OIDC token issuance for NuGet trusted publishing
+      actions: write     # hosted lane stand-down self-cancel (CI-Template pattern)
+    steps:
+    - name: Follow the local lane - stand down when it carries, carry when it cannot
+      shell: bash
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # Follows the local lane to a terminal state (max ~15 min). Local
+        # success -> cancel this hosted job (saves the duplicate lane);
+        # local failure or an unreachable runner -> this lane carries
+        # the publish. continue-on-error: a denied cancel or gh hiccup means a
+        # duplicated lane, never a lost one.
+        jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        for i in $(seq 1 30); do
+          local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "publish-z13a-linux") | .status')
+          local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "publish-z13a-linux") | .conclusion')
+          if [ "$local_status" = "queued" ]; then
+            echo "local lane queued (runner unreachable) - carrying the lane"
+            exit 0
+          fi
+          if [ "$local_status" = "completed" ]; then
+            if [ "$local_conclusion" = "success" ]; then
+              own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "publish-hosted") | .id')
+              echo "local lane succeeded - standing down (cancelling job $own_id)"
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate lane"
+              sleep 30
+              exit 0
+            fi
+            echo "local lane concluded $local_conclusion - carrying the lane"
+            exit 0
+          fi
+          sleep 30
+        done
+        echo "local lane still in_progress after the follow window - carrying the lane"
+
+    - name: Download signed packages
+      uses: actions/download-artifact@v6
+      with:
+        name: nuget-packages-signed
+        path: packages/
+
+    # Publishing order per org decision #73: GitHub Packages first, GitHub
+    # Release second, NuGet.org last. On a release event the GitHub Release
+    # already exists (it is the trigger); on a main push the publish pair
+    # creates it from the package version. The NuGet.org push is never
+    # silently skipped - a failure is a visible red job. Prereleases go to
+    # GitHub Packages only, never to NuGet.org.
+    - name: Publish to GitHub Packages
+      run: dotnet nuget push ./packages/*.nupkg --api-key ${{ secrets.GITHUB_TOKEN }} --source https://nuget.pkg.github.com/DevelApp-ai/index.json --skip-duplicate
+
+    - name: Determine version
+      # The csprojs pin 1.0.0; read the version from the SharedKernel nupkg
+      # filename (last 3 dot-separated fields before the extension).
+      shell: bash
+      run: |
+        VERSION=$(basename "$(ls packages/DevelApp.ErpLight.SharedKernel*.nupkg | head -n1)" | awk -F. '{print $(NF-3)"."$(NF-2)"."$(NF-1)}')
+        if [ -z "$VERSION" ]; then
+          echo "::error::Could not derive the package version from the nupkg filename."
+          exit 1
+        fi
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        echo "Package version: $VERSION"
+
+    - name: Create or update GitHub Release
+      # #73 order: after GitHub Packages, before NuGet.org. On a main push
+      # this cuts the release (tag v{version}); on a release event the
+      # release already exists and this attaches the packages to it.
+      uses: softprops/action-gh-release@v3
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: v${{ env.VERSION }}
+        name: v${{ env.VERSION }}
+        generate_release_notes: true
+        files: packages/*.nupkg
+
+    - name: NuGet.org login (OIDC -> temp API key)
+      # Trusted publishing (org standard; the long-lived NUGET_API_KEY secret is
+      # gone): this job's GitHub OIDC token is exchanged for a ~1-hour nuget.org
+      # API key, validated against the trusted publishing policy registered on
+      # nuget.org for this repository + workflow:
+      #   Repository Owner: DevelApp-ai
+      #   Repository:      ErpLight
+      #   Workflow File:   ci-cd.yml
+      #   Environment:     (none - this job uses no environment)
+      # NUGET_USER = the nuget.org profile name of the owning account (NOT an
+      # email address). The login runs close to the push (the temp key is
+      # short-lived). Fails loudly if the policy is not (yet) registered.
+      id: nuget-login
+      if: ${{ !github.event.release.prerelease }}
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+    - name: Publish to NuGet.org (stable releases only)
+      if: ${{ !github.event.release.prerelease }}
+      # Keyless trusted-publishing key from the login step above.
+      run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
