@@ -999,6 +999,8 @@ jobs:
               }
               const fs = require('fs');
               const summary = [];
+              const seenTests = new Set();
+              const allBlocks = [];
               for (const job of failed) {
                 let text = '';
                 try {
@@ -1007,11 +1009,39 @@ jobs:
                 } catch (error) {
                   text = 'log fetch failed: ' + String((error && error.message) || error);
                 }
-                const lines = text.split('\n');
-                const keyLines = lines.filter(line => /error|Error|ERROR|failed|Failed|exception|Exception|formatted/i.test(line)).slice(-50);
-                const picked = keyLines.length > 0 ? keyLines : lines.slice(-30);
-                emit('[' + job.name + ']\n' + picked.join('\n'));
+                const lines = text.split('\n').map(line => line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /, ''));
+                // Extract each failed-test block: the "Failed <name>"
+                // line plus the lines until the next test result line,
+                // so the Error Message and Stack Trace bodies survive.
+                let current = null;
+                const blocks = [];
+                for (const line of lines) {
+                  if (/^Failed \S/.test(line)) {
+                    if (current) blocks.push(current);
+                    current = [line];
+                  } else if (current) {
+                    if (/^(Passed |Failed |Test Run|Build FAILED|\d+>Done|\s*$)/.test(line) === false && current.length < 40) {
+                      current.push(line);
+                    } else {
+                      blocks.push(current);
+                      current = null;
+                    }
+                  }
+                }
+                if (current) blocks.push(current);
+                for (const block of blocks) {
+                  const testKey = block[0].slice(0, 120);
+                  if (!seenTests.has(testKey)) {
+                    seenTests.add(testKey);
+                    allBlocks.push('[' + job.name + ']\n' + block.join('\n'));
+                  }
+                }
                 summary.push('### ' + job.name + '\n\n```\n' + lines.slice(-150).join('\n') + '\n```\n');
+              }
+              if (allBlocks.length > 0) {
+                emit(allBlocks.join('\n\n---\n\n'));
+              } else {
+                emit('failed jobs but no Failed-test blocks found; see job summaries.');
               }
               await fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## CI diagnostics\n\n' + summary.join('\n') + '\n');
             } catch (error) {
