@@ -89,7 +89,8 @@ public class KnowledgeWorkflowTests
             {
                 WorkflowDefinitionHandle = Elsa.Workflows.Models.WorkflowDefinitionHandle.ByDefinitionId(
                     KnowledgeWorkflowBuilder.DefinitionId,
-                    VersionOptions.Latest),                Input = new Dictionary<string, object>
+                    VersionOptions.Latest),
+                Input = new Dictionary<string, object>
                 {
                     ["question"] = question,
                     ["requestId"] = requestId.ToString(),
