@@ -120,6 +120,16 @@ public sealed class AiToolExecutionService
         var maxChunks = document["maxChunks"] is { } chunkNode && chunkNode.GetValueKind() == JsonValueKind.Number
             ? chunkNode.GetValue<int>()
             : 5;
+
+        // The M15 validator carries no numeric bound keywords yet, so
+        // the chunk budget of the strict contract (1 to the maximum
+        // 10) is bounded by the host itself, before anything runs.
+        if (maxChunks is < 1 or > 10)
+        {
+            throw new ArgumentException(
+                $"the AI tool '{tool.ToolName}' rejected the input: /maxChunks: the value must be at least 1 and at most the maximum 10.");
+        }
+
         _answers.Add(new KnowledgeAnswerRequest(
             requestId,
             question,

@@ -12,9 +12,11 @@ namespace ERP.Host.Services.Knowledge;
 /// OpenAI-compatible), mapping the request by reflection. The bridge
 /// returns the inner task directly, so the async state machine
 /// completes on the host implementation. Anything else crossing the
-/// bridge is a hard failure, never a silent pass-through.
+/// bridge is a hard failure, never a silent pass-through. The class
+/// must stay unsealed: DispatchProxy generates a runtime subclass of
+/// it.
 /// </summary>
-public sealed class KnowledgeSynthesisProxy : DispatchProxy
+public class KnowledgeSynthesisProxy : DispatchProxy
 {
     private IHostAnswerSynthesis _inner = null!;
 

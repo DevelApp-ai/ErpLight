@@ -164,7 +164,9 @@ public class AiToolExecutionServiceTests
         var serialized = AiToolExecutionService.SerializeResult(stored);
         Assert.Contains("\"grounded\":true", serialized);
         Assert.Contains("Supply Agreement ACME, 2. Liability", serialized);
-        Assert.Contains("knowledge-question:", serialized);
+
+        // The serialized result ties back to the run that produced it.
+        Assert.Contains(stored.WorkflowInstanceId, serialized);
     }
 
     [Fact]

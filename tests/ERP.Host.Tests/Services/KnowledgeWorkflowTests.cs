@@ -85,6 +85,15 @@ public class KnowledgeWorkflowTests
 
         public async Task<string> StartAsync(Guid requestId, string question = "What is the notice period?", int maxChunks = 5)
         {
+            // The request exists before the run starts, matching the
+            // production dispatch path (the tool execution service
+            // adds the pending entry before starting the run).
+            Store.Add(new KnowledgeAnswerRequest(
+                requestId,
+                question,
+                "knowledge-workflow-test",
+                "11111111-1111-1111-1111-111111111111",
+                DateTimeOffset.UtcNow));
             var client = await Runtime.CreateClientAsync();
             var result = await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
             {

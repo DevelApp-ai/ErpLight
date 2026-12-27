@@ -1038,7 +1038,7 @@ jobs:
                   const testKey = (block[0] || '').slice(0, 120);
                   if (!seenTests.has(testKey)) {
                     seenTests.add(testKey);
-                    allBlocks.push('[' + job.name + ']\n' + block.join('\n'));
+                    allBlocks.push('[' + job.name + ']\n' + block.slice(0, 12).join('\n'));
                   }
                 }
                 summary.push('### ' + job.name + '\n\n```\n' + lines.slice(-150).join('\n') + '\n```\n');

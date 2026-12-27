@@ -40,7 +40,7 @@ public static class KnowledgeAiRegisterBootstrap
             capability = Capability,
             tier = "transparency",
             humanInTheLoop = "tier 1 executes read-only question answering with citations; tiers 2 and 3 stay fail-closed behind a registered human-approval workflow",
-            gdprArticle22 = "outputs are decision support for a human; no automated decision-making",
+            gdprArticle22 = "GDPR Art. 22: outputs are decision support for a human; no automated decision-making",
             grounding = "answers synthesize only from cited retrieval over the tenant knowledge corpus",
             transparencyArtifact = "docs/M24-Knowledge-Activation.md"
         });

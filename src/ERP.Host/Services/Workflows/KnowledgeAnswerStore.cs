@@ -119,9 +119,10 @@ public sealed class KnowledgeAnswerStore
     }
 
     /// <summary>
-    /// Records the mapped answer of a concluded run. Answering twice or
-    /// answering an unknown request is refused, never silently
-    /// overwritten.
+    /// Records the mapped answer of a concluded run. Answering twice,
+    /// answering a failed request or answering an unknown request is
+    /// refused, never silently overwritten: a failed entry can only be
+    /// answered by a new request.
     /// </summary>
     public StoredKnowledgeAnswer SetAnswered(Guid requestId, KnowledgeAnswerView answer)
     {
@@ -134,6 +135,12 @@ public sealed class KnowledgeAnswerStore
             {
                 throw new InvalidOperationException(
                     $"knowledge answer request '{requestId}' is already answered");
+            }
+
+            if (entry.Status == KnowledgeAnswerStatus.Failed)
+            {
+                throw new InvalidOperationException(
+                    $"knowledge answer request '{requestId}' already failed; a late answer cannot overwrite the recorded failure");
             }
 
             entry = entry with { Answer = answer, Error = null, Status = KnowledgeAnswerStatus.Answered };
