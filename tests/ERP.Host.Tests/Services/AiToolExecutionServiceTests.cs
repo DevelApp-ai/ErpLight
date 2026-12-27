@@ -37,6 +37,17 @@ public class AiToolExecutionServiceTests
             => Task.FromResult(Succeeds
                 ? AuthorizationResult.Success()
                 : AuthorizationResult.Failed());
+
+        // The policy extension the permission service calls funnels into
+        // this overload, so the stub must implement both interface
+        // members; the Succeeds flag drives them identically.
+        public Task<AuthorizationResult> AuthorizeAsync(
+            ClaimsPrincipal user,
+            object? resource,
+            string policyName)
+            => Task.FromResult(Succeeds
+                ? AuthorizationResult.Success()
+                : AuthorizationResult.Failed());
     }
 
     private sealed class FakeAnswerFlow : IKnowledgeAnswerFlow
