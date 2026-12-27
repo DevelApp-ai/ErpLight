@@ -65,7 +65,8 @@ public class KnowledgeAnswerFlowTests
     private static (PluginKnowledgeAnswerFlow Flow, ERP.Plugin.KnowledgeActivation.Answers.KnowledgeAnswerService Service) Harness(
         ERP.Plugin.KnowledgeActivation.Answers.KnowledgeAnswer? answer,
         bool registerService = true,
-        KnowledgePluginTypes? types = null)
+        KnowledgePluginTypes? types = null,
+        bool pluginUnavailable = false)
     {
         var service = new ERP.Plugin.KnowledgeActivation.Answers.KnowledgeAnswerService(answer);
         var services = new ServiceCollection();
@@ -74,7 +75,11 @@ public class KnowledgeAnswerFlowTests
             services.AddSingleton(service);
         }
 
-        services.AddSingleton<IKnowledgePluginTypeResolver>(new FakeResolver(types ?? TestAssemblyTypes()));
+        // pluginUnavailable models the plugin not being loaded: the
+        // resolver reports no surface at all, which a plain null types
+        // argument cannot express (it is the "use the default" case).
+        services.AddSingleton<IKnowledgePluginTypeResolver>(new FakeResolver(
+            pluginUnavailable ? null : types ?? TestAssemblyTypes()));
         services.AddScoped<IKnowledgeAnswerFlow, PluginKnowledgeAnswerFlow>();
         var provider = services.BuildServiceProvider();
         var scope = provider.CreateScope();
@@ -147,7 +152,7 @@ public class KnowledgeAnswerFlowTests
     public async Task AnswerAsync_PluginUnavailable_FailsClosed()
     {
         // Arrange: the resolver reports no plugin surface.
-        var (flow, _) = Harness(GroundedAnswer(), types: null);
+        var (flow, _) = Harness(GroundedAnswer(), pluginUnavailable: true);
 
         // Act
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(

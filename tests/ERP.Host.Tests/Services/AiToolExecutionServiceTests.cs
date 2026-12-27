@@ -273,7 +273,7 @@ public class AiToolExecutionServiceTests
 
         // Assert: the server-side re-validation names the violation,
         // and nothing reached the answer flow.
-        Assert.Contains("maximum", exception.Message);
+        Assert.Contains("at most 10", exception.Message);
         Assert.Null(harness.Flow.LastMaxChunks);
     }
 

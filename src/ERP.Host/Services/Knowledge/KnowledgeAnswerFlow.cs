@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace ERP.Host.Services.Knowledge;
 
 /// <summary>
@@ -108,9 +110,21 @@ public sealed class PluginKnowledgeAnswerFlow : IKnowledgeAnswerFlow
             ?? throw new InvalidOperationException(
                 "The Knowledge Activation answer service is not registered; the host knowledge wiring did not run, so no answer is synthesized.");
 
-        var invocation = (Task?)types.AnswerMethod.Invoke(instance, new object[] { question, maxChunks, cancellationToken })
-            ?? throw new InvalidOperationException(
-                "The Knowledge Activation answer service returned no task; the flow fails closed.");
+        Task invocation;
+        try
+        {
+            invocation = (Task?)types.AnswerMethod.Invoke(instance, new object[] { question, maxChunks, cancellationToken })
+                ?? throw new InvalidOperationException(
+                    "The Knowledge Activation answer service returned no task; the flow fails closed.");
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            // Reflection wraps the plugin's own failure; the plugin's
+            // exception surfaces unchanged, never hidden behind the
+            // reflection wrapper.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+            throw;
+        }
         await invocation.ConfigureAwait(false);
 
         var result = invocation.GetType().GetProperty("Result")?.GetValue(invocation)
