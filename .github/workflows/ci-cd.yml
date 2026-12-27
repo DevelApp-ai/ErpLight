@@ -964,7 +964,9 @@ jobs:
   # sign-in) and writes the log tails to the job summary.
   diagnostics:
     name: CI diagnostics
-    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
+    # TEMP: local linux lane dropped from needs while its runner queue is
+    # blocked, so the report runs as soon as the hosted lanes conclude.
+    needs: [build-and-test-hosted, build-windows-z13a, build-windows-hosted]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
