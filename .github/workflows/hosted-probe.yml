@@ -38,3 +38,4 @@ jobs:
 
 # drain-probe comment-commit (2026-12-27): fresh head so the pull_request
 # reconciler re-settles the all_ok status after the board completed.
+# drain-probe 2 (2026-12-27): board settled green; fresh head for the final reconciler verdict.
