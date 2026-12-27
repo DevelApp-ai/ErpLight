@@ -1,0 +1,35 @@
+{
+  "profile": "erplight-ai-tool-surface",
+  "schemaVersion": "0.1.0",
+  "generatedFrom": "AiToolRegistry",
+  "tools": [
+    {
+      "module": "KnowledgeActivation",
+      "tool": "knowledge-answer",
+      "description": "Answers one question from the tenant's knowledge corpus with numbered citations (read-only decision support).",
+      "riskTier": 1,
+      "workflowDefinitionId": "knowledge-answer",
+      "policyName": "Plugin-KnowledgeActivation",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxChunks": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

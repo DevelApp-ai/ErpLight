@@ -958,4 +958,3 @@ jobs:
       if: ${{ !github.event.release.prerelease }}
       # Keyless trusted-publishing key from the login step above.
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
-
