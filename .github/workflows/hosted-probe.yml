@@ -35,3 +35,6 @@ jobs:
     steps:
       - name: Hosted availability probe
         run: echo "hosted minutes available"
+
+# drain-probe comment-commit (2026-12-27): fresh head so the pull_request
+# reconciler re-settles the all_ok status after the board completed.
