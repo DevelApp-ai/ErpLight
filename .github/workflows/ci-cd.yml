@@ -1009,28 +1009,33 @@ jobs:
                 } catch (error) {
                   text = 'log fetch failed: ' + String((error && error.message) || error);
                 }
-                const lines = text.split('\n').map(line => line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /, ''));
+                const lines = text.split('\n').map(line => line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /, '').replace(/^##\[error\]/, ''));
                 // Extract each failed-test block: the "Failed <name>"
                 // line plus the lines until the next test result line,
                 // so the Error Message and Stack Trace bodies survive.
                 let current = null;
                 const blocks = [];
                 for (const line of lines) {
-                  if (/^Failed \S/.test(line)) {
+                  const trimmed = line.trimStart();
+                  if (/^Failed \S/.test(trimmed)) {
                     if (current) blocks.push(current);
-                    current = [line];
+                    current = [trimmed];
                   } else if (current) {
-                    if (/^(Passed |Failed |Test Run|Build FAILED|\d+>Done|\s*$)/.test(line) === false && current.length < 40) {
-                      current.push(line);
-                    } else {
+                    if (/^(Passed |Failed |Test Run|Build FAILED|\d+>Done)/.test(trimmed)) {
                       blocks.push(current);
                       current = null;
+                    } else if (current.length < 40) {
+                      current.push(trimmed);
                     }
                   }
                 }
                 if (current) blocks.push(current);
+                if (blocks.length === 0) {
+                  // Fallback: emit the raw tail so failures stay readable.
+                  blocks.push(lines.slice(-60).map(line => line.slice(0, 400)));
+                }
                 for (const block of blocks) {
-                  const testKey = block[0].slice(0, 120);
+                  const testKey = (block[0] || '').slice(0, 120);
                   if (!seenTests.has(testKey)) {
                     seenTests.add(testKey);
                     allBlocks.push('[' + job.name + ']\n' + block.join('\n'));
