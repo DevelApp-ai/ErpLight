@@ -52,7 +52,7 @@ public class KnowledgeAnswerStoreTests
         Assert.Null(entry.WorkflowInstanceId);
         Assert.Null(entry.Answer);
         Assert.True(store.TryGet(request.RequestId, out var stored));
-        Assert.Equal(entry.RequestId, stored.RequestId);
+        Assert.Equal(entry.Request.RequestId, stored.Request.RequestId);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public class KnowledgeAnswerStoreTests
 
         // Assert
         Assert.Equal(2, entries.Count);
-        Assert.Equal(older.RequestId, entries[0].RequestId);
-        Assert.Equal(newer.RequestId, entries[1].RequestId);
+        Assert.Equal(older.RequestId, entries[0].Request.RequestId);
+        Assert.Equal(newer.RequestId, entries[1].Request.RequestId);
     }
 }

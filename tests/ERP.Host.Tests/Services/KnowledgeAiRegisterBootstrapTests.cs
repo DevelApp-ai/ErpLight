@@ -79,7 +79,7 @@ public class KnowledgeAiRegisterBootstrapTests
     {
         // Arrange: the capability is already on the register.
         var register = new FakeAiRegisterService();
-        await KnowledgeAiRegisterBootstrap.RegisterAssistantAsync(register);
+        await KnowledgeAiRegisterBootstrap.RegisterAssistantAsync(Provider(register));
 
         // Act: a restart runs the bootstrap again.
         await KnowledgeAiRegisterBootstrap.RegisterAssistantAsync(Provider(register));

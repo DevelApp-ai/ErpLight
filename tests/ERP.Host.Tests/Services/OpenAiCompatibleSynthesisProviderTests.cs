@@ -43,7 +43,9 @@ public class OpenAiCompatibleSynthesisProviderTests
     private static OpenAiCompatibleSynthesisProvider Provider(
         FakeHandler handler,
         KnowledgeOptions options)
-        => new(new HttpClient(handler), Options.Create(options));
+        // Fully qualified: the local Options helper would otherwise
+        // shadow the Microsoft.Extensions.Options type.
+        => new(new HttpClient(handler), Microsoft.Extensions.Options.Options.Create(options));
 
     private static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK)
         => new(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
