@@ -78,7 +78,11 @@ public class KnowledgeAnswerFlowTests
         services.AddScoped<IKnowledgeAnswerFlow, PluginKnowledgeAnswerFlow>();
         var provider = services.BuildServiceProvider();
         var scope = provider.CreateScope();
-        return (scope.ServiceProvider.GetRequiredService<IKnowledgeAnswerFlow>() as PluginKnowledgeAnswerFlow!, service);
+        // The null forgiving operator cannot follow an as type directly
+        // (the parser reads it as part of the type), so the cast is
+        // parenthesized before the flow is returned.
+        var flow = (scope.ServiceProvider.GetRequiredService<IKnowledgeAnswerFlow>() as PluginKnowledgeAnswerFlow)!;
+        return (flow, service);
     }
 
     [Fact]
