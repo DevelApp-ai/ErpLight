@@ -13,6 +13,8 @@ using ERP.Host.Services.Observability;
 using ERP.Host.Services.OpenBao;
 using ERP.Host.Services.Persistence;
 using ERP.Host.Services.Postmaster;
+using ERP.Host.Services.AiTools;
+using ERP.Host.Services.Knowledge;
 using ERP.Host.Services.Resilience;
 using ERP.Host.Services.SchemaRegistry;
 using ERP.Host.Services.Workflows;
@@ -33,6 +35,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Quartz;
+using System.Security.Claims;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +46,11 @@ var builder = WebApplication.CreateBuilder(args);
 var zitadelOptions = builder.Configuration.GetSection(ZitadelOptions.SectionName).Get<ZitadelOptions>() ?? new ZitadelOptions();
 var openBaoOptions = builder.Configuration.GetSection(OpenBaoOptions.SectionName).Get<OpenBaoOptions>() ?? new OpenBaoOptions();
 var postmasterOptions = builder.Configuration.GetSection(PostmasterOptions.SectionName).Get<PostmasterOptions>() ?? new PostmasterOptions();
+// Knowledge Activation host surface (TDS v3.0 sections 6.9 and 9.3,
+// milestone M24 part 4): the assistant suite is strictly opt-in (org
+// decision #111: temporary feature flags for incomplete functionality,
+// production default off), so CI and test hosts keep the pre-M24 shape.
+var knowledgeOptions = builder.Configuration.GetSection(KnowledgeOptions.SectionName).Get<KnowledgeOptions>() ?? new KnowledgeOptions();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -291,6 +299,24 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
     builder.Services.AddScoped<IWorkflowMaterializer, ObligationWorkflowMaterializer>();
     builder.Services.AddSingleton<ObligationWatchStore>();
     builder.Services.AddScoped<IObligationFlow, ElsaObligationFlow>();
+
+    // Knowledge answer workflow (TDS v3.0 sections 6.9 and 9.3,
+    // milestone M24 part 4): the tier 1 question answering flow runs
+    // on Elsa while the knowledge surface is enabled: the provider
+    // imports the knowledge answer workflow, the materializer rebuilds
+    // it on a cold start or reload, and the in-memory answer store is
+    // the ledger behind the MCP tool surface (the store is registered
+    // here because the tool execution service resolves it).
+    if (knowledgeOptions.Enabled)
+    {
+        elsa.AddActivity<AnswerKnowledgeQuestionActivity>();
+        builder.Services.AddWorkflowsProvider<KnowledgeWorkflowProvider>();
+        builder.Services.AddScoped<IWorkflowMaterializer, KnowledgeWorkflowMaterializer>();
+        builder.Services.AddSingleton<KnowledgeAnswerStore>();
+        builder.Services.AddSingleton(AiToolRegistry.CreateDefault());
+        builder.Services.AddScoped<AiToolPermissionService>();
+        builder.Services.AddScoped<AiToolExecutionService>();
+    }
 }
 
 // Timed jobs (TDS v2.0 §4.7, milestone M12; org decision #89): the
@@ -374,6 +400,19 @@ builder.Services.AddSingleton(pluginManager);
 // plugin-manager registration applies.
 builder.Services.AddPluginApiPolicies();
 
+// Knowledge Activation host wiring (TDS v3.0 sections 6.9 and 9.3,
+// milestone M24 part 4): registered AFTER the plugin loop so the host
+// overlays win over the plugin defaults: the Mistral or local
+// OpenAI-compatible synthesis providers replace the plugin's
+// deterministic provider through the DispatchProxy bridge, and the
+// plugin's answer service is re-registered with the configured
+// grounding threshold. Strictly opt-in (#111); without the
+// KnowledgeActivation plugin the surface fails closed at invocation.
+if (knowledgeOptions.Enabled)
+{
+    KnowledgeStartup.ConfigureKnowledge(builder.Services, knowledgeOptions, pluginManager);
+}
+
 var app = builder.Build();
 
 // Build the OTel meter/tracer providers before serving traffic (no-op when
@@ -391,6 +430,17 @@ if (autoMigrate)
     var migrator = migrationScope.ServiceProvider.GetRequiredService<PersistenceMigrationService>();
     var migrationPluginManager = migrationScope.ServiceProvider.GetRequiredService<PluginManager>();
     await migrator.MigrateAllAsync(migrationPluginManager.LoadedPlugins);
+}
+
+// Knowledge assistant AI register entry (TDS v3.0 section 10.4,
+// milestone M24 part 4): while the knowledge surface is enabled, the
+// assistant capability is recorded in the M18 AI register as a
+// transparency-tier capability with its HITL evaluation record
+// (GDPR Art. 22 posture). Idempotent, so restarts do not re-register.
+if (app.Configuration.GetValue("Knowledge:Enabled", false))
+{
+    using var knowledgeScope = app.Services.CreateScope();
+    await KnowledgeAiRegisterBootstrap.RegisterAssistantAsync(knowledgeScope.ServiceProvider);
 }
 
 // Configure plugin middleware AFTER building the app
@@ -730,6 +780,27 @@ if (app.Configuration.GetValue("Workflows:Enabled", false))
         "/api/workflows/obligations/{obligationId:guid}/fulfillment",
         (Guid obligationId, HttpRequest request, IObligationFlow obligations, CancellationToken cancellationToken)
             => ObligationEndpoints.FulfillObligationAsync(obligations, obligationId, request.Body, cancellationToken))
+        .RequireAuthorization();
+}
+
+// AI tool surface (TDS v3.0 sections 9.1 to 9.3, milestone M24 part
+// 4): the per-module MCP-style tool catalogue and the invoke endpoint
+// behind the caller's per-plugin policies. Only while the knowledge
+// surface is enabled (org decision #111) and the Elsa runtime is up,
+// because every tool dispatches through its workflow; behind the
+// authorization policy like every other API surface.
+if (app.Configuration.GetValue("Knowledge:Enabled", false)
+    && app.Configuration.GetValue("Workflows:Enabled", false))
+{
+    app.MapGet(
+        "/api/ai/tools",
+        (ClaimsPrincipal user, AiToolPermissionService permissions, CancellationToken cancellationToken)
+            => AiToolEndpoints.ListToolsAsync(user, permissions, cancellationToken))
+        .RequireAuthorization();
+    app.MapPost(
+        "/api/ai/tools/{toolName}/invoke",
+        (string toolName, ClaimsPrincipal user, HttpRequest request, AiToolExecutionService execution, CancellationToken cancellationToken)
+            => AiToolEndpoints.InvokeToolAsync(toolName, user, request, execution, cancellationToken))
         .RequireAuthorization();
 }
 
