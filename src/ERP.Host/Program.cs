@@ -270,6 +270,13 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
         elsa.AddActivity<WaitOutboxEventActivity>();
         elsa.AddActivity<WaitApprovalDecisionActivity>();
         elsa.AddActivity<WaitObligationFulfillmentActivity>();
+        // The knowledge answer activity only joins the registry while the
+        // knowledge surface is enabled (feature flag default off, decision
+        // #111), so disabled hosts keep the exact pre-M24 activity set.
+        if (knowledgeOptions.Enabled)
+        {
+            elsa.AddActivity<AnswerKnowledgeQuestionActivity>();
+        }
     });
     builder.Services.AddWorkflowsProvider<TenantWorkflowProvider>();
     builder.Services.AddScoped<IWorkflowMaterializer, CatalogWorkflowMaterializer>();
@@ -306,10 +313,11 @@ if (builder.Configuration.GetValue("Workflows:Enabled", false))
     // imports the knowledge answer workflow, the materializer rebuilds
     // it on a cold start or reload, and the in-memory answer store is
     // the ledger behind the MCP tool surface (the store is registered
-    // here because the tool execution service resolves it).
+    // here because the tool execution service resolves it). The
+    // activity itself joins the Elsa registry inside the AddElsa
+    // lambda above.
     if (knowledgeOptions.Enabled)
     {
-        elsa.AddActivity<AnswerKnowledgeQuestionActivity>();
         builder.Services.AddWorkflowsProvider<KnowledgeWorkflowProvider>();
         builder.Services.AddScoped<IWorkflowMaterializer, KnowledgeWorkflowMaterializer>();
         builder.Services.AddSingleton<KnowledgeAnswerStore>();

@@ -127,11 +127,11 @@ public sealed class AiToolExecutionService
             tenantId,
             DateTimeOffset.UtcNow));
 
-        CreateAndRunWorkflowInstanceResponse result;
+        string workflowInstanceId;
         try
         {
             var client = await _workflowRuntime.CreateClientAsync();
-            result = await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
+            var result = await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
             {
                 WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionId(
                     tool.WorkflowDefinitionId,
@@ -145,6 +145,7 @@ public sealed class AiToolExecutionService
                 },
                 CorrelationId = $"knowledge-question:{requestId}"
             });
+            workflowInstanceId = result.WorkflowInstanceId;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -164,7 +165,7 @@ public sealed class AiToolExecutionService
 
         // The run id ties the request, the evidence pack and the
         // execution journal into one trace.
-        var stored = _answers.AttachWorkflow(requestId, result.WorkflowInstanceId);
+        var stored = _answers.AttachWorkflow(requestId, workflowInstanceId);
 
         // The outcome must be a stored, answered entry; a pending or
         // failed entry fails closed.

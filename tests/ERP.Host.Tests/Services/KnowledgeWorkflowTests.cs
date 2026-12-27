@@ -82,10 +82,10 @@ public class KnowledgeWorkflowTests
 
         public IWorkflowRuntime Runtime => Services.GetRequiredService<IWorkflowRuntime>();
 
-        public async Task<CreateAndRunWorkflowInstanceResponse> StartAsync(Guid requestId, string question = "What is the notice period?", int maxChunks = 5)
+        public async Task<string> StartAsync(Guid requestId, string question = "What is the notice period?", int maxChunks = 5)
         {
             var client = await Runtime.CreateClientAsync();
-            return await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
+            var result = await client.CreateAndRunInstanceAsync(new CreateAndRunWorkflowInstanceRequest
             {
                 WorkflowDefinitionHandle = Elsa.Workflows.Models.WorkflowDefinitionHandle.ByDefinitionId(
                     KnowledgeWorkflowBuilder.DefinitionId,
@@ -99,6 +99,7 @@ public class KnowledgeWorkflowTests
                 },
                 CorrelationId = $"knowledge-question:{requestId}"
             });
+            return result.WorkflowInstanceId;
         }
     }
 
@@ -132,7 +133,7 @@ public class KnowledgeWorkflowTests
 
         // Assert: the answer lands on the store entry keyed by the
         // request id, and the flow saw the question and the budget.
-        Assert.False(string.IsNullOrWhiteSpace(result.WorkflowInstanceId));
+        Assert.False(string.IsNullOrWhiteSpace(result));
         Assert.True(harness.Store.TryGet(requestId, out var stored));
         Assert.Equal(KnowledgeAnswerStatus.Answered, stored.Status);
         Assert.Equal("The notice period is 30 days [1].", stored.Answer!.Answer);
@@ -141,7 +142,7 @@ public class KnowledgeWorkflowTests
 
         var entry = Assert.Single(harness.Collector.Snapshot(), candidate =>
             candidate.EventName == "knowledge-answered");
-        Assert.Equal(result.WorkflowInstanceId, entry.WorkflowInstanceId);
+        Assert.Equal(result, entry.WorkflowInstanceId);
         Assert.Equal("11111111-1111-1111-1111-111111111111", entry.TenantId);
     }
 
@@ -157,13 +158,13 @@ public class KnowledgeWorkflowTests
         // Act
         var journal = harness.Services.GetRequiredService<IWorkflowExecutionLogStore>();
         var page = await journal.FindManyAsync(
-            new WorkflowExecutionLogRecordFilter { WorkflowInstanceId = result.WorkflowInstanceId },
+            new WorkflowExecutionLogRecordFilter { WorkflowInstanceId = result },
             new PageArgs());
 
         // Assert: the journal for the run shows the answering activity.
         var records = page.Items.OrderBy(record => record.Sequence).ToList();
         Assert.NotEmpty(records);
-        Assert.All(records, record => Assert.Equal(result.WorkflowInstanceId, record.WorkflowInstanceId));
+        Assert.All(records, record => Assert.Equal(result, record.WorkflowInstanceId));
         Assert.Contains(records, record =>
             (record.Message ?? string.Empty).Contains("Knowledge question answered"));
         for (var index = 1; index < records.Count; index++)
