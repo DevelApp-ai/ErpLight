@@ -390,3 +390,7 @@ jobs:
               evaluate "$prn" "$prsha" "https://github.com/$repo/pull/$prn"
             done
           fi
+
+# v5 re-evaluation nudge 2026-12-28: re-fire the reconciler on the settled
+# board (the previous reconcile was cancelled mid-wait while the lanes were
+# still queued on the z13 runner; its hosted twin stood down without a verdict).
