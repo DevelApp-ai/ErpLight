@@ -1,0 +1,77 @@
+name: ci-conflict-resolve
+
+# One-shot resolver for PR #119: main's M24 merge (#120) left a one-line
+# EOF-newline delta in .github/workflows/ci-cd.yml that overlaps this
+# branch's v5 rewrite, so the PR stays merge-conflicted and its board can
+# never run (conflicted PRs get no merge ref, so pull_request workflows
+# never fire). This workflow merges origin/main, keeps this branch's
+# version of ci-cd.yml (main's only surviving delta there, the trailing
+# blank line cleanup, is already carried by this branch), removes itself,
+# and pushes. The merge commit clears the conflict and the synchronize
+# event fires the PR board.
+
+on:
+  push:
+    branches: [ci/v5-budget-gate]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-conflict-resolve-119
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: resolve
+    runs-on: [self-hosted, z13-a-linux]
+    timeout-minutes: 20
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v5
+        with:
+          ref: ci/v5-budget-gate
+          fetch-depth: 0
+      - name: Merge main, keeping this branch's v5 ci-cd.yml
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          comment_on_pr() {
+            curl -sS -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/119/comments" \
+              -d '{"body":"ci-conflict-resolve: FAILED - see the run log for the unresolved conflict class."}' >/dev/null || true
+          }
+          trap comment_on_pr ERR
+          git config user.name "ci-conflict-resolve"
+          git config user.email "actions@github.com"
+          git fetch origin main
+          if git merge origin/main --no-edit; then
+            echo "merge was clean"
+          else
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                .github/workflows/ci-cd.yml)
+                  echo "resolving $f with this branch's v5 version (--ours)"
+                  git checkout --ours -- "$f"
+                  git add -- "$f"
+                  ;;
+                *)
+                  echo "::error::UNRESOLVED conflict class: $f"
+                  exit 1
+                  ;;
+              esac
+            done <<< "$(git diff --name-only --diff-filter=U)"
+            git commit --no-edit
+          fi
+          git rm -q .github/workflows/ci-conflict-resolve.yml || true
+          if ! git diff --quiet HEAD; then
+            git commit -q -m "ci: remove the one-shot conflict resolver"
+          fi
+          git push origin HEAD:ci/v5-budget-gate
+          echo "resolver done"
