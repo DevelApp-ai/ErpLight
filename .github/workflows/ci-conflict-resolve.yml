@@ -25,7 +25,10 @@ concurrency:
 jobs:
   resolve:
     name: resolve
-    runs-on: [self-hosted, z13-a-linux]
+    # hosted (temporary): the z13-a-linux WSL runner is dark since ~16:53Z 2026-12-28
+    # with ~10 CI jobs queued; this one-shot maintenance resolver needs only
+    # git+curl+python3, so it runs hosted to unblock the conflicted PR now.
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out the branch
