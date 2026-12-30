@@ -45,6 +45,54 @@ env:
   DOTNET_VERSION: '8.0.x'   # z13-a-linux has 8.0.428 + 9.0.321. NEVER pin a band (9.0.2xx) on linux lanes.
 
 jobs:
+  # Budget gate (distilled from the live-verified software-field-guide PR #180
+  # design, 2026-12-25; Global #34): while the org's hosted Actions minutes
+  # are exhausted, every ubuntu-latest/windows-latest job fails at the
+  # orchestrator with "The job was not started because an Actions budget is
+  # preventing further use" and shows red in PR checks. The
+  # hosted-fallback-armed gate below reads the verdict of the latest
+  # completed run of the scheduled "Hosted fallback probe"
+  # (.github/workflows/hosted-probe.yml, cron on main): budget blocked ->
+  # ran=false -> the hosted legs of the race pairs are SKIPPED (grey), never
+  # red; minutes back -> the next probe re-arms them within ~2h (or
+  # instantly via workflow_dispatch after merge). The gate runs on z13-a,
+  # never on z13-a-linux: the linux runners are the deep build queue, and a
+  # gate stuck behind that queue would deadlock every PR.
+  hosted-fallback-armed:
+    name: hosted-fallback-armed
+    runs-on: [self-hosted, z13-a]
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    outputs:
+      ran: ${{ steps.probe.outputs.ran }}
+    steps:
+      - name: Read latest hosted-probe verdict
+        id: probe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ran=false
+          run_id="$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/hosted-probe.yml/runs?per_page=1&status=completed" \
+            | grep -oE '"id": *[0-9]+' | head -1 | grep -oE '[0-9]+' || true)"
+          if [ -n "$run_id" ]; then
+            conclusion="$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
+              | awk 'BEGIN { RS = "{" } /"name": *"probe-hosted"/ { print; exit }' \
+              | grep -oE '"conclusion": *"[^"]*"' | head -1 \
+              | sed 's/.*"conclusion": *"//; s/"' || true)"
+            echo "latest probe (run $run_id) concluded: $conclusion"
+            if [ "$conclusion" = "success" ]; then ran=true; fi
+          else
+            echo "no completed hosted-probe run yet - treating hosted as unavailable"
+          fi
+          echo "ran=$ran" >> "$GITHUB_OUTPUT"
+
   build-and-test-z13a-linux:
     name: build-and-test-z13a-linux
     runs-on: [self-hosted, z13-a-linux]
@@ -120,6 +168,8 @@ jobs:
     permissions:
       contents: read
       actions: write   # hosted lane stand-down self-cancel (CI-Template pattern)
+    needs: [hosted-fallback-armed]
+    if: needs.hosted-fallback-armed.outputs.ran == 'true'
     steps:
     - name: Follow the local lane - stand down when it carries, carry when it cannot
       shell: bash
@@ -275,6 +325,8 @@ jobs:
     permissions:
       contents: read
       actions: write   # hosted lane stand-down self-cancel (CI-Template pattern)
+    needs: [hosted-fallback-armed]
+    if: needs.hosted-fallback-armed.outputs.ran == 'true'
     steps:
     - name: Follow the local lane - stand down when it carries, carry when it cannot
       shell: bash
@@ -502,8 +554,9 @@ jobs:
 
   package-hosted:
     name: package-hosted
-    needs: [build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
+    needs: [hosted-fallback-armed, build-and-test-z13a-linux, build-and-test-hosted, build-windows-z13a, build-windows-hosted]
     if: >-
+      needs.hosted-fallback-armed.outputs.ran == 'true' &&
       !cancelled() &&
       (needs.build-and-test-z13a-linux.result == 'success' || needs.build-and-test-hosted.result == 'success') &&
       (needs.build-windows-z13a.result == 'success' || needs.build-windows-hosted.result == 'success') &&
@@ -652,8 +705,9 @@ jobs:
   sign-hosted:
     name: sign-hosted
     runs-on: windows-latest
-    needs: [package-z13a-linux, package-hosted]
+    needs: [hosted-fallback-armed, package-z13a-linux, package-hosted]
     if: >-
+      needs.hosted-fallback-armed.outputs.ran == 'true' &&
       !cancelled() &&
       (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
       (github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
@@ -850,8 +904,9 @@ jobs:
   publish-hosted:
     name: publish-hosted
     runs-on: ubuntu-latest
-    needs: [package-z13a-linux, package-hosted, sign-z13a, sign-hosted]
+    needs: [hosted-fallback-armed, package-z13a-linux, package-hosted, sign-z13a, sign-hosted]
     if: >-
+      needs.hosted-fallback-armed.outputs.ran == 'true' &&
       !cancelled() &&
       (needs.package-z13a-linux.result == 'success' || needs.package-hosted.result == 'success') &&
       (needs.sign-z13a.result == 'success' || needs.sign-hosted.result == 'success') &&
@@ -958,3 +1013,146 @@ jobs:
       if: ${{ !github.event.release.prerelease }}
       # Keyless trusted-publishing key from the login step above.
       run: dotnet nuget push ./packages/*.nupkg --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # all_ok merge gate - Global decision DevelApp-Repo-Global#100.
+  # Either/or race lanes (Lars, 2026-12-18; Global #34): green when EVERY OS
+  # pair has at least one successful lane. v5 local-primary (2026-12-25): the
+  # gate concludes on the z13-a runner like every other local lane, with a
+  # gated all_ok-hosted twin that stands down when the local gate carries and
+  # takes over when z13-a is unreachable - so neither a queued-forever hosted
+  # leg nor an exhausted hosted budget can ever block this gate.
+  # When the budget gate skips the hosted legs (ran=false), their needs result
+  # read 'skipped' and the poll fallback reads the LOCAL siblings to a
+  # terminal state - the local lanes are the primary carriers.
+  all_ok:
+    name: all_ok
+    needs: [build-and-test-hosted, build-windows-hosted]
+    if: always()
+    timeout-minutes: 45
+    runs-on: [self-hosted, z13-a]
+    permissions:
+      actions: read
+    steps:
+      - name: Per-OS any-lane verdict
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # curl+awk only: gh is not assumed on the self-hosted z13-a runner
+          # (same reader the live-verified sfg PR #180 gate uses).
+          jobs="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          # poll <lane-name> -> prints the lane's terminal conclusion
+          poll() {
+            for i in $(seq 1 40); do
+              read -r st cn <<< "$(curl -sS "${auth[@]}" "$jobs" | awk -v t="$1" '
+                BEGIN { RS = "{" }
+                {
+                  if (!match($0, /"name": *"[^"]*"/)) next
+                  nm = substr($0, RSTART, RLENGTH)
+                  sub(/^"name": *"/, "", nm); sub(/"$/, "", nm)
+                  if (nm != t) next
+                  st = "?"; cn = "none"
+                  if (match($0, /"status": *"[^"]*"/)) {
+                    st = substr($0, RSTART, RLENGTH); sub(/^"status": *"/, "", st); sub(/"$/, "", st)
+                  }
+                  if (match($0, /"conclusion": *(null|"[^"]*")/)) {
+                    cn = substr($0, RSTART, RLENGTH); sub(/^"conclusion": */, "", cn); gsub(/"/, "", cn)
+                  }
+                  print st " " cn; exit
+                }')"
+              if [ "$st" = "completed" ]; then echo "$cn"; return 0; fi
+              sleep 30
+            done
+            echo never-concluded
+          }
+          v0='${{ needs.build-and-test-hosted.result }}'
+          if [ "$v0" != "success" ]; then v0=$(poll build-and-test-z13a-linux); fi
+          echo "pair 0 verdict: $v0"
+          v1='${{ needs.build-windows-hosted.result }}'
+          if [ "$v1" != "success" ]; then v1=$(poll build-windows-z13a); fi
+          echo "pair 1 verdict: $v1"
+          if [ "$v0" = "success" ] && [ "$v1" = "success" ]; then
+            echo "all_ok - every OS validated by at least one lane"
+            exit 0
+          fi
+          echo "::error::some OS pair had no successful lane (pair 0 $v0, pair 1 $v1)"
+          exit 1
+
+  # Hosted twin of the all_ok gate - gated by the same budget probe as every
+  # hosted leg (budget blocked -> SKIPPED, never red). Follows the local
+  # all_ok lane: local success -> it cancels itself (the local verdict
+  # carries); local failure or an unreachable z13-a -> it carries the verdict
+  # from the lanes' own results. A local all_ok failure with green hosted
+  # lanes self-heals here instead of blocking the merge.
+  all_ok-hosted:
+    name: all_ok-hosted
+    needs: [hosted-fallback-armed, build-and-test-hosted, build-windows-hosted]
+    if: always() && needs.hosted-fallback-armed.outputs.ran == 'true'
+    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Follow the local all_ok - stand down when it carries, carry when it cannot
+        shell: bash
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Follows the local all_ok gate to a terminal state (max ~15 min).
+          # Local success -> cancel this hosted job (saves the duplicate
+          # verdict); local failure or an unreachable runner -> this job
+          # carries the verdict. continue-on-error: a denied cancel or gh
+          # hiccup means a duplicated verdict, never a lost one.
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+          for i in $(seq 1 30); do
+            local_status=$(gh api "$jobs" --jq '.jobs[] | select(.name == "all_ok") | .status')
+            local_conclusion=$(gh api "$jobs" --jq '.jobs[] | select(.name == "all_ok") | .conclusion')
+            if [ "$local_status" = "queued" ]; then
+              echo "local all_ok queued (runner unreachable) - carrying the verdict"
+              exit 0
+            fi
+            if [ "$local_status" = "completed" ]; then
+              if [ "$local_conclusion" = "success" ]; then
+                own_id=$(gh api "$jobs" --jq '.jobs[] | select(.name == "all_ok-hosted") | .id')
+                echo "local all_ok succeeded - standing down (cancelling job $own_id)"
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$own_id/cancel" || echo "cancel denied - carrying a duplicate verdict"
+                sleep 30
+                exit 0
+              fi
+              echo "local all_ok concluded $local_conclusion - carrying the verdict"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "local all_ok still in_progress after the follow window - carrying the verdict"
+      - name: Per-OS any-lane verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+          poll() {
+            for i in $(seq 1 40); do
+              s=$(gh api "$jobs" --jq ".jobs[] | select(.name == \"$1\") | .status")
+              if [ "$s" = "completed" ]; then
+                gh api "$jobs" --jq ".jobs[] | select(.name == \"$1\") | .conclusion"
+                return 0
+              fi
+              sleep 30
+            done
+            echo never-concluded
+          }
+          v0='${{ needs.build-and-test-hosted.result }}'
+          if [ "$v0" != "success" ]; then v0=$(poll build-and-test-z13a-linux); fi
+          echo "pair 0 verdict: $v0"
+          v1='${{ needs.build-windows-hosted.result }}'
+          if [ "$v1" != "success" ]; then v1=$(poll build-windows-z13a); fi
+          echo "pair 1 verdict: $v1"
+          if [ "$v0" = "success" ] && [ "$v1" = "success" ]; then
+            echo "all_ok - every OS validated by at least one lane"
+            exit 0
+          fi
+          echo "::error::some OS pair had no successful lane (pair 0 $v0, pair 1 $v1)"
+          exit 1
