@@ -395,3 +395,4 @@ jobs:
 # board (the previous reconcile was cancelled mid-wait while the lanes were
 # still queued on the z13 runner; its hosted twin stood down without a verdict).
 # v5 board fire nudge 2026-12-30: the conflict resolver pushed its merge commit with GITHUB_TOKEN, which does not re-trigger workflows; this push fires the PR board on the now-clean head.
+# v5 re-evaluation nudge 2026-12-30: re-fire the reconciler after the cancelled reconcile lane left a stale pending verdict
